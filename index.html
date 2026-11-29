@@ -562,13 +562,30 @@ function ticketCost(totTickets){
   var entreprise = t.menuPlein - t.partEmploye;
   return { partEmploye: totTickets*t.partEmploye, partEntreprise: totTickets*entreprise, total: totTickets*t.menuPlein };
 }
-function supplementCategoryById(id){
-  var cats = (state.tarifs && state.tarifs.supplementCategories) || [];
-  for(var i=0;i<cats.length;i++) if(cats[i].id===id) return cats[i];
-  return null;
+/* Catégories de suppléments : plusieurs lignes peuvent partager un identifiant (ex. Portion · Riz,
+   Portion · Igname…). La clé unique d'une ligne est « Identifiant · Nom » dans ce cas. */
+var PORTIONS_DEFAUT = ['Riz','Igname','Ayimolou','Attiéké','Akpan','Azigokui','Akumé'];
+function supplCats(){ return (state.tarifs && state.tarifs.supplementCategories) || []; }
+function catKey(c){
+  var n = supplCats().filter(function(x){ return x.id===c.id; }).length;
+  return n>1 ? c.id+' · '+c.nom : c.id;
+}
+function catLabel(c){ return c ? (normWord(c.id)===normWord(c.nom) ? c.nom : c.id+' · '+c.nom) : ''; }
+function supplementCategoryById(id, s){
+  var cats = supplCats();
+  for(var i=0;i<cats.length;i++) if(catKey(cats[i])===id) return cats[i];
+  var same = cats.filter(function(c){ return c.id===id; });
+  if(!same.length) return null;
+  if(same.length>1 && s){
+    var eq = platsCfg().equivalences, ne = function(x){ return normWord(x).split(' ').map(function(w){ return eq[w]||w; }).join(' '); };
+    var a = ' '+ne(supplArticle(s))+' ';
+    var hit = same.filter(function(c){ return a.indexOf(' '+ne(c.nom)+' ')!==-1; })[0];
+    if(hit) return hit;
+  }
+  return same[0];
 }
 function supplementMontant(s){
-  var cat = s.categorie ? supplementCategoryById(s.categorie) : null;
+  var cat = s.categorie ? supplementCategoryById(s.categorie, s) : null;
   if(!cat) return 0;
   return cat.prix * (s.quantite||1);
 }
@@ -608,7 +625,7 @@ function permanenceIds(weekId, day){
 var MENU_KEYS = ['menu1','menu2'];
 /* Règles d'orthographe des plats (config/plats) : mots équivalents et mots distincts.
    Valeurs par défaut validées par Dellah le 29/11/2026. */
-var PLATS_DEFAUT = {equivalences:{ademe:'ademedessi'}, distincts:[['epokume','akume']], groupesDistincts:[], libelles:{ademe:'Adémè', ademedessi:'Adémèdessi', epokume:'Epokumé', akume:'Akumé'}};
+var PLATS_DEFAUT = {equivalences:{ademe:'ademedessi', akoume:'akume'}, distincts:[['epokume','akume']], groupesDistincts:[], libelles:{ademe:'Adémè', ademedessi:'Adémèdessi', epokume:'Epokumé', akume:'Akumé'}};
 function motLib(w){ var l = Object.assign({}, PLATS_DEFAUT.libelles, (state.platsCfg||{}).libelles||{}); return l[w] || w; }
 function platsCfg(){
   var c = state.platsCfg || {};
@@ -1378,11 +1395,13 @@ function supplCategoryFor(article){
     var s = state.supplements[id]; if(!s.categorie) return;
     if(normWord(supplArticle(s))===k) cnt[s.categorie] = (cnt[s.categorie]||0)+1;
   });
+  var cats = supplCats();
+  var exact = cats.filter(function(c){ return normWord(c.nom)===k; })[0];
+  if(exact) return catKey(exact);
   var best=null; Object.keys(cnt).forEach(function(c){ if(!best || cnt[c]>cnt[best]) best=c; });
-  if(best) return best;
-  var cats = (state.tarifs && state.tarifs.supplementCategories) || [];
-  var hit = cats.filter(function(c){ var n = normWord(c.nom); return n && (n===k || k.indexOf(n)!==-1 || n.indexOf(k)!==-1); })[0];
-  return hit ? hit.id : null;
+  if(best){ var bc = supplementCategoryById(best, {raw:'', article:article}); return bc ? catKey(bc) : best; }
+  var hit = cats.filter(function(c){ var n = normWord(c.nom); return n && (k.indexOf(n)!==-1 || n.indexOf(k)!==-1); })[0];
+  return hit ? catKey(hit) : null;
 }
 function knownArticles(){
   var seen={}, out=[];
@@ -1477,7 +1496,7 @@ function renderSupplementsView(){
       '<div class="field"><label>Jour</label><select name="day" data-action="suppl-form-day">'+DAYS.map(function(d){var l=DAY_LABELS[d]; return '<option value="'+l+'"'+(l===fDay?' selected':'')+'>'+l+'</option>';}).join('')+'</select></div>'+
       '<div class="field"><label>Personne</label><input type="text" name="personne" list="suppl-emp-list" placeholder="Tapez un nom…" required autocomplete="off" style="min-width:220px"></div>'+
       '<div class="field"><label>Supplément</label><input type="text" name="article" list="suppl-art-list" placeholder="Ex. Dessert, Jus, Poulet…" required autocomplete="off" data-action="suppl-article" style="min-width:180px"></div>'+
-      '<div class="field"><label>Catégorie (prix)</label><select name="categorie" style="max-width:220px"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.nom)+' · '+fmtCFA(c.prix)+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><label>Catégorie (prix)</label><select name="categorie" style="max-width:220px"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(catKey(c))+'">'+esc(catLabel(c))+' · '+fmtCFA(c.prix)+'</option>';}).join('')+'</select></div>'+
       '<div class="field"><label>Qté</label><input type="number" name="quantite" value="1" min="1" style="width:64px"></div>'+
       '<button class="btn btn-accent" type="submit" style="align-self:flex-end">+ Ajouter</button>'+
     '</div>'+
@@ -1502,7 +1521,7 @@ function renderSupplementsView(){
       html += '<tr'+(!s.categorie?' class="flag-row"':'')+'>'+
         '<td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(DAY_LABELS[normWord(s.day)]||s.day)+'</td>'+
         '<td>'+(nominatif()?esc(supplPerson(s))+(s.employee?'':' <span class="note" title="Non relié à une personne du personnel">·&nbsp;non relié</span>'):'<span class="note">réservé</span>')+'</td><td>'+esc(supplArticle(s)||'—')+'</td>'+
-        '<td><select data-action="set-suppl-categorie" data-id="'+s.id+'"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===s.categorie?' selected':'')+'>'+esc(c.nom)+'</option>';}).join('')+'</select></td>'+
+        '<td><select data-action="set-suppl-categorie" data-id="'+s.id+'"><option value="">Non classé</option>'+(function(){ var sc = s.categorie ? supplementCategoryById(s.categorie, s) : null; return cats.map(function(c){return '<option value="'+esc(catKey(c))+'"'+(sc===c?' selected':'')+'>'+esc(catLabel(c))+'</option>';}).join(''); })()+'</select></td>'+
         '<td><input type="number" min="1" value="'+(s.quantite||1)+'" style="width:56px" data-action="set-suppl-qte" data-id="'+s.id+'"></td>'+
         '<td class="tabular">'+fmtCFA(montant)+'</td>'+
         '<td><button class="btn btn-sm btn-ghost btn-danger" data-action="delete-supplement" data-id="'+s.id+'">Suppr.</button></td>'+
@@ -1528,7 +1547,8 @@ function renderTarifsView(){
     '</div></div>'+
 
     '<div class="card"><div class="form-row" style="justify-content:space-between"><h3 class="section-title" style="margin:0">Catégories de suppléments</h3>'+
-      '<button type="button" class="btn btn-sm" data-action="add-categorie-row">+ Catégorie</button></div>'+
+      '<div class="form-row"><button type="button" class="btn btn-sm" data-action="add-portion-rows">+ Lignes de portion</button><button type="button" class="btn btn-sm" data-action="add-categorie-row">+ Catégorie</button></div></div>'+
+    '<p class="note" style="margin:6px 0 8px">Plusieurs lignes peuvent avoir le même identifiant (ex. <strong>Portion</strong>) : chaque nom affiché (Riz, Igname…) est alors un type distinct avec son prix. Pensez à cliquer sur « Enregistrer les tarifs ».</p>'+
     '<div id="categorie-rows" class="table-wrap"><table><thead><tr><th>Identifiant</th><th>Nom affiché</th><th>Prix</th><th></th></tr></thead><tbody id="categorie-tbody">'+
     t.supplementCategories.map(function(c,i){
       return '<tr data-row="cat">'+
@@ -2141,7 +2161,7 @@ function renderRapportsConso(){
   else {
     html += '<div class="table-wrap"><table data-ft="rap-suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>';
     suppl.forEach(function(s){
-      html += '<tr'+(!s.categorie?' class="flag-row"':'')+'><td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(supplDesc(s))+'</td><td>'+esc(s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé')+'</td><td class="tabular">'+fmtCFA(supplementMontant(s))+'</td></tr>';
+      html += '<tr'+(!s.categorie?' class="flag-row"':'')+'><td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(supplDesc(s))+'</td><td>'+esc(s.categorie?catLabel(supplementCategoryById(s.categorie, s))||s.categorie:'Non classé')+'</td><td class="tabular">'+fmtCFA(supplementMontant(s))+'</td></tr>';
     });
     html += '<tr class="total-row"><td colspan="4">Total suppléments</td><td class="tabular">'+fmtCFA(supplTotal)+'</td></tr></tbody></table></div>';
   }
@@ -2449,7 +2469,7 @@ async function exportExcel(){
   XLSX.utils.book_append_sheet(wb, wsE, 'Par entité');
 
   var aoa2 = [['Semaine','Jour','Description','Catégorie','Quantité','Montant (F CFA)']];
-  suppl.forEach(function(s){ aoa2.push([weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', s.quantite||1, supplementMontant(s)]); });
+  suppl.forEach(function(s){ aoa2.push([weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?catLabel(supplementCategoryById(s.categorie, s))||s.categorie:'Non classé', s.quantite||1, supplementMontant(s)]); });
   aoa2.push(['','','','','TOTAL', supplTotal]);
   var ws2 = XLSX.utils.aoa_to_sheet(aoa2);
   ws2['!cols']=[{wch:10},{wch:11},{wch:42},{wch:16},{wch:9},{wch:14}];
@@ -2520,7 +2540,7 @@ async function exportPDF(){
   doc.text('Suppléments', 40, y); y+=10;
   if(suppl.length){
     doc.autoTable({ startY:y+6, head:[['Semaine','Jour','Description','Catégorie','Qté','Montant']],
-      body: suppl.map(function(s){ return [weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', String(s.quantite||1), fmtCFA(supplementMontant(s))]; }),
+      body: suppl.map(function(s){ return [weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?catLabel(supplementCategoryById(s.categorie, s))||s.categorie:'Non classé', String(s.quantite||1), fmtCFA(supplementMontant(s))]; }),
       styles:{font:'helvetica', fontSize:8, cellPadding:4}, headStyles:{fillColor:[14,110,102]} });
     y = doc.lastAutoTable.finalY + 18;
   } else {
@@ -3188,6 +3208,22 @@ document.addEventListener('click', function(e){
       '<td><input type="number" class="cat-prix" value="0" style="width:100px"></td>'+
       '<td><button type="button" class="btn btn-sm btn-ghost btn-danger" data-action="remove-categorie-row">Suppr.</button></td>';
     tbody.appendChild(tr);
+  } else if(action==='add-portion-rows'){
+    var tb = document.getElementById('categorie-tbody');
+    var existing = [].map.call(tb.querySelectorAll('tr'), function(r){ return {tr:r, id:r.querySelector('.cat-id').value.trim(), nom:r.querySelector('.cat-nom').value.trim(), prix:r.querySelector('.cat-prix').value}; });
+    var generic = existing.filter(function(x){ return normWord(x.id)==='portion' && (normWord(x.nom)==='portion' || normWord(x.nom).indexOf('portion')===0); })[0];
+    var prixP = generic ? generic.prix : (existing.filter(function(x){ return normWord(x.id)==='portion'; })[0]||{prix:500}).prix;
+    var have = {}; existing.forEach(function(x){ if(normWord(x.id)==='portion') have[normWord(x.nom)] = 1; });
+    var added = 0;
+    PORTIONS_DEFAUT.forEach(function(nom){
+      if(have[normWord(nom)]) return;
+      var tr = document.createElement('tr'); tr.setAttribute('data-row','cat');
+      tr.innerHTML = '<td><input type="text" class="cat-id" value="Portion" style="width:110px"></td><td><input type="text" class="cat-nom" value="'+esc(nom)+'" style="width:220px"></td><td><input type="number" class="cat-prix" value="'+esc(prixP)+'" style="width:100px"></td><td><button type="button" class="btn btn-sm btn-ghost btn-danger" data-action="remove-categorie-row">Suppr.</button></td>';
+      if(generic){ tb.insertBefore(tr, generic.tr); } else tb.appendChild(tr);
+      added++;
+    });
+    if(generic) generic.tr.remove();
+    toast(added ? added+' ligne(s) de portion ajoutée(s)'+(generic?' (la ligne « Portion » générale est remplacée)':'')+'. Cliquez sur « Enregistrer les tarifs ».' : 'Les lignes de portion existent déjà.');
   } else if(action==='remove-categorie-row'){
     t.closest('tr').remove();
   } else if(action==='perm-remove'){
