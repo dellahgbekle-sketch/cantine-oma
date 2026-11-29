@@ -117,7 +117,28 @@
       inner.appendChild(chip);
       document.getElementById('logout-btn').addEventListener('click', function(){ auth.signOut().then(function(){ location.reload(); }); });
     }
+    armLock();
     resolveDb(dbApi);
+  }
+
+  /* Verrouillage automatique après inactivité (réglage propre à chaque appareil) */
+  var lockTimer = null, lockArmed = false, lastArm = 0;
+  function lockMinutes(){ try{ var v = localStorage.getItem('cantine_lock_min'); return v === null ? 30 : (parseInt(v, 10) || 0); }catch(e){ return 30; } }
+  function resetLock(){
+    clearTimeout(lockTimer);
+    var m = lockMinutes();
+    if(m > 0 && !demo) lockTimer = setTimeout(function(){
+      try{ sessionStorage.setItem('cantine_locked', '1'); }catch(e){}
+      auth.signOut().then(function(){ location.reload(); });
+    }, m * 60000);
+  }
+  function armLock(){
+    resetLock();
+    if(lockArmed) return; lockArmed = true;
+    ['click', 'keydown', 'touchstart', 'mousemove', 'scroll'].forEach(function(ev){
+      document.addEventListener(ev, function(){ var n = Date.now(); if(n - lastArm > 5000){ lastArm = n; resetLock(); } }, {passive: true, capture: true});
+    });
+    window.addEventListener('cantine-lock-change', resetLock);
   }
 
   function denied(user, msg){
@@ -151,6 +172,7 @@
     }
   }
 
+  function wasLocked(){ try{ var v = sessionStorage.getItem('cantine_locked'); sessionStorage.removeItem('cantine_locked'); return !!v; }catch(e){ return false; } }
   var mode = 'login';
   function loginScreen(msg, kind){
     var signup = mode === 'signup';
@@ -161,6 +183,7 @@
       (signup ? '<label for="a-pass2">Confirmer le mot de passe</label><input id="a-pass2" type="password" autocomplete="new-password" required minlength="6">' : '') +
       '<button class="main" type="submit">' + (signup ? 'Créer mon compte' : 'Se connecter') + '</button></form>' +
       (msg ? '<div class="' + (kind || 'err') + '">' + esc(msg) + '</div>' : '') +
+      (!msg && wasLocked() ? '<div class="ok">Session verrouillée après une période d\'inactivité. Reconnectez-vous.</div>' : '') +
       '<div style="margin-top:10px;display:flex;flex-direction:column;align-items:flex-start">' +
       '<button class="link" type="button" id="a-toggle">' + (signup ? 'J\'ai déjà un compte : me connecter' : 'Première connexion (créer mon mot de passe)') + '</button>' +
       (signup ? '' : '<button class="link" type="button" id="a-reset">Mot de passe oublié</button>') + '</div>');

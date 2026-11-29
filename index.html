@@ -222,6 +222,51 @@ table.recap td.rc-name{ white-space:nowrap; }
 details.card > summary{ cursor:pointer; font-weight:700; font-size:14.5px; }
 .weekend-note{ display:none; }
 [hidden]{ display:none !important; }
+.alert-bell{ position:relative; margin-left:auto; margin-right:10px; text-decoration:none; font-size:18px; line-height:1; padding:6px 8px; border-radius:999px; }
+.alert-bell:hover{ background:var(--accent-soft); }
+.alert-badge{ position:absolute; top:-2px; right:-4px; background:var(--bad); color:#fff; font-size:10.5px; font-weight:700; min-width:17px; height:17px; border-radius:999px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+.undo-bar{ position:fixed; left:16px; bottom:16px; z-index:70; background:var(--fg); color:var(--bg); border-radius:10px; padding:10px 12px 10px 16px; display:flex; gap:14px; align-items:center; font-size:13px; box-shadow:var(--shadow); }
+.undo-bar button{ background:transparent; border:1px solid currentColor; color:inherit; border-radius:7px; padding:5px 12px; font-weight:700; cursor:pointer; }
+.quick-fab{ position:fixed; right:18px; bottom:18px; z-index:65; background:var(--accent); color:var(--accent-fg); border:0; border-radius:999px; padding:12px 18px; font-weight:700; font-size:14px; box-shadow:var(--shadow); cursor:pointer; }
+.modal-back{ position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.35); display:flex; align-items:flex-start; justify-content:center; padding:60px 12px; overflow:auto; }
+.modal{ background:var(--surface); color:var(--fg); border-radius:14px; padding:20px; width:100%; max-width:480px; box-shadow:var(--shadow); }
+.modal h3{ margin:0 0 12px; }
+.qmenu{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+.qmenu button{ border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:10px; text-align:left; cursor:pointer; color:var(--fg); }
+.qmenu button.on{ border-color:var(--accent); background:var(--accent-soft); }
+.qmenu button small{ display:block; color:var(--fg-muted); font-size:12px; margin-top:3px; }
+.alert-list li{ margin:8px 0; }
+#user-chip span{ max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bottom-nav{ display:none; }
+@media (max-width:700px){
+  .topbar-inner{ gap:8px; padding-bottom:6px; }
+  .brand{ font-size:15px; }
+  #user-chip{ width:100%; justify-content:space-between; order:10; }
+  #user-chip span{ max-width:65vw; }
+  .sync-pill span:last-child{ display:none; }
+  .tabs{ padding-top:4px; margin-top:2px; scrollbar-width:none; }
+  .tabs a{ font-size:13px; padding:8px 10px; white-space:nowrap; }
+  .kpi-value{ font-size:19px !important; }
+  .view-content{ padding:14px 10px 96px; }
+  .view-header h1{ font-size:21px; }
+  .form-row{ flex-wrap:wrap; }
+  .form-row > .field, .form-row > input, .form-row > select{ flex:1 1 140px; min-width:0 !important; }
+  .form-row .field input, .form-row .field select{ width:100% !important; min-width:0 !important; }
+  .card{ padding:12px; }
+  .grid-kpi{ grid-template-columns:1fr 1fr !important; }
+  .table-wrap table{ min-width:480px; }
+  .table-wrap th:first-child, .table-wrap td:first-child{ position:sticky; left:0; z-index:1; background:var(--surface); box-shadow:1px 0 0 var(--border); }
+  .table-wrap tr.total-row td:first-child{ background:var(--surface-2); }
+  .bottom-nav{ display:flex; position:fixed; left:0; right:0; bottom:0; z-index:60; background:var(--surface); border-top:1px solid var(--border); padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px)); }
+  .bottom-nav a{ flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; color:var(--fg-muted); text-decoration:none; padding:4px 0; }
+  .bottom-nav a span{ font-size:18px; }
+  .bottom-nav a.active{ color:var(--accent); font-weight:700; }
+  .quick-fab{ bottom:74px; right:12px; padding:11px 15px; }
+  .undo-bar{ bottom:74px; left:10px; right:90px; }
+  #toast-container{ bottom:130px; }
+  .modal-back{ padding:20px 8px; }
+  .seg button{ padding:6px 10px; font-size:12.5px; }
+}
 </style>
 </head>
 <body>
@@ -231,6 +276,8 @@ details.card > summary{ cursor:pointer; font-weight:700; font-size:14.5px; }
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><span class="brand-mark">C</span>Cantine OMA</div>
+      <a href="#guide" class="alert-bell" style="margin-left:auto;margin-right:0" title="Guide d'utilisation" aria-label="Guide">❓</a>
+      <a href="#alertes" class="alert-bell" style="margin-left:0" id="alert-bell" title="Alertes" aria-label="Alertes">🔔<span class="alert-badge" id="alert-badge" hidden></span></a>
       <div class="sync-pill" id="sync-pill"><span class="sync-dot" id="sync-dot"></span><span id="sync-text">Connexion…</span></div>
     </div>
     <nav class="tabs" id="nav-tabs">
@@ -246,6 +293,17 @@ details.card > summary{ cursor:pointer; font-weight:700; font-size:14.5px; }
   <main id="view-content" class="view-content"><div class="loading-screen"><div class="spinner"></div><div>Chargement des données…</div></div></main>
 </div>
 <div id="toast-container"></div>
+<div id="undo-bar" class="undo-bar" hidden><span id="undo-text">Modification enregistrée</span><button type="button" id="undo-btn">Annuler</button></div>
+<button type="button" id="quick-fab" class="quick-fab" hidden title="Saisie rapide d'une commande">＋ Commande</button>
+<div id="quick-modal" class="modal-back" hidden></div>
+<div id="dialog-back" class="modal-back" hidden></div>
+<nav class="bottom-nav" id="bottom-nav">
+  <a href="#dashboard" data-tab="dashboard"><span>🏠</span>Accueil</a>
+  <a href="#saisie" data-tab="saisie"><span>✏️</span>Saisie</a>
+  <a href="#supplements" data-tab="supplements"><span>➕</span>Suppl.</a>
+  <a href="#rapports" data-tab="rapports"><span>📊</span>Rapports</a>
+  <a href="#alertes" data-tab="alertes"><span>🔔</span>Alertes</a>
+</nav>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -320,7 +378,7 @@ function toast(msg, kind){
 
 /* ============================== state ============================== */
 var state = {
-  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, platsCfg:{}, majDonnees:{appliques:{}}, majPaquets:null, groupes:{liste:DEFAULT_GROUPS.slice()},
+  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, platsCfg:{}, factures:{liste:{}}, majDonnees:{appliques:{}}, majPaquets:null, groupes:{liste:DEFAULT_GROUPS.slice()},
   ready:{employees:false,weeks:false,orders:false,supplements:false,menus:false,tarifs:false,groupes:false},
 };
 var dbReady = false, readOnly = false;
@@ -330,7 +388,7 @@ var ui = {
   saisieWeek:null, saisieGroup:'Tous', saisieSearch:'',
   employesGroup:'Tous', employesSearch:'', employesStatus:'actifs',
   supplWeek:'Toutes',
-  rapportsPeriod:null, rapportsGroup:'Tous',
+  period:null, periodFrom:'', periodTo:'', rapportsGroup:'Tous',
   menusWeek:null, menusSection:'saisie', platsPeriod:'all', platsGroup:'Tous', platsEmp:'', rapportsSection:'conso', recapWeek:null
 };
 
@@ -372,6 +430,22 @@ function getCycles(){
   }
   return cycles;
 }
+/* Consommations nominatives : réservées aux rôles Administrateur et Saisie (cahier des charges).
+   Le rôle Lecture seule voit des totaux par groupe et par entité. */
+function nominatif(){ return window.CANTINE_ROLE !== 'lecture'; }
+function anonymizeCons(cons){
+  if(nominatif()) return cons;
+  var map = {}, order = [];
+  cons.rows.forEach(function(r){
+    var k = r.groupe+'|'+r.entite;
+    if(!map[k]){ map[k] = {id:k, nom:'', groupe:r.groupe, entite:r.entite, m1:0, m2:0, total:0, nb:0, cost:{partEmploye:0, partEntreprise:0, total:0}}; order.push(k); }
+    var g = map[k]; g.nb++; g.m1+=r.m1; g.m2+=r.m2; g.total+=r.total;
+    g.cost.partEmploye+=r.cost.partEmploye; g.cost.partEntreprise+=r.cost.partEntreprise; g.cost.total+=r.cost.total;
+  });
+  var rows = order.map(function(k){ var g = map[k]; g.nom = g.groupe+' ('+g.nb+' pers.)'; return g; });
+  return Object.assign({}, cons, {rows:rows});
+}
+function supplDesc(s){ return nominatif() ? String(s.raw||'') : (supplArticle(s)||'Supplément'); }
 function todayISO(){ return isoDate(new Date()); }
 /* Actif aujourd'hui : non désactivé et date de sortie non dépassée */
 function empIsActiveNow(e){
@@ -425,23 +499,45 @@ function sortEmployeeIds(ids){
     return ea.nom.localeCompare(eb.nom,'fr');
   });
 }
+/* Tarif applicable à une date : historique daté (config/tarifs.historique), sinon tarif courant */
+function tarifAt(dateISO){
+  var t = state.tarifs || {menuPlein:0, partEmploye:0};
+  var h = (t.historique||[]).slice().sort(function(a,b){ return a.dateEffet<b.dateEffet?-1:1; });
+  var cur = null;
+  for(var i=0;i<h.length;i++){ if(h[i].dateEffet <= dateISO) cur = h[i]; }
+  if(!cur && h.length) cur = h[0];
+  var plein = cur ? +cur.menuPlein : +t.menuPlein, emp = cur ? +cur.partEmploye : +t.partEmploye;
+  return {menuPlein:plein, partEmploye:emp, partEntreprise:plein-emp};
+}
+/* Jour compris dans la période (plage de dates libre éventuelle attachée à weekIds.range) */
+function inRange(weekIds, wid, d){
+  var r = weekIds && weekIds.range; if(!r) return true;
+  var w = state.weeks[wid]; if(!w) return false;
+  var dt = dayDate(w, d); return dt>=r.from && dt<=r.to;
+}
 function computeConsolidation(weekIds, groupFilter, includeInactive){
   var ids = sortEmployeeIds(activeEmployeeIds({group:groupFilter, includeInactive:includeInactive, weekIds:weekIds}));
-  var rows=[], totM1=0, totM2=0;
+  var rows=[], totM1=0, totM2=0, C={partEmploye:0, partEntreprise:0, total:0};
   ids.forEach(function(id){
     var emp = state.employees[id];
-    var m1=0, m2=0;
+    var m1=0, m2=0, c={partEmploye:0, partEntreprise:0, total:0};
     weekIds.forEach(function(wid){
       var o = state.orders[wid+'__'+id];
       if(!o) return;
       DAYS.forEach(function(d){
-        if(o[d]==='menu1') m1++; else if(o[d]==='menu2') m2++;
+        if(o[d]!=='menu1' && o[d]!=='menu2') return;
+        if(!inRange(weekIds, wid, d)) return;
+        if(o[d]==='menu1') m1++; else m2++;
+        var t = tarifAt(dayDate(state.weeks[wid], d));
+        c.partEmploye += t.partEmploye; c.partEntreprise += t.partEntreprise; c.total += t.menuPlein;
       });
     });
-    rows.push({id:id, nom:emp.nom, groupe:emp.groupe, entite:empEntity(emp), m1:m1, m2:m2, total:m1+m2});
+    if(weekIds.range && !m1 && !m2 && !empPresent(emp, weekIds.range.from, weekIds.range.to)) return;
+    rows.push({id:id, nom:emp.nom, groupe:emp.groupe, entite:empEntity(emp), m1:m1, m2:m2, total:m1+m2, cost:c});
     totM1+=m1; totM2+=m2;
+    C.partEmploye += c.partEmploye; C.partEntreprise += c.partEntreprise; C.total += c.total;
   });
-  return {rows:rows, totM1:totM1, totM2:totM2, totTickets:totM1+totM2};
+  return {rows:rows, totM1:totM1, totM2:totM2, totTickets:totM1+totM2, cost:C};
 }
 /* Totaux par entité (OMA, LOG, puis le reste), avec la part des stagiaires / externes */
 function computeByEntity(rows){
@@ -449,13 +545,14 @@ function computeByEntity(rows){
   rows.forEach(function(r){
     var k = r.entite;
     var x = map[k] || (map[k] = {entite:k, employes:0, stagiaires:0, tickets:0, ticketsStag:0});
-    x.employes++; x.tickets += r.total;
-    if(r.groupe==='Stagiaires/Externes'){ x.stagiaires++; x.ticketsStag += r.total; }
+    x.employes += (r.nb||1); x.tickets += r.total;
+    x.cPE = (x.cPE||0) + (r.cost?r.cost.partEmploye:0); x.cPEnt = (x.cPEnt||0) + (r.cost?r.cost.partEntreprise:0); x.cTot = (x.cTot||0) + (r.cost?r.cost.total:0);
+    if(r.groupe==='Stagiaires/Externes'){ x.stagiaires += (r.nb||1); x.ticketsStag += r.total; }
   });
   var order = ENTITES.concat(['Sans entité']);
   return Object.keys(map).sort(function(a,b){ return order.indexOf(a)-order.indexOf(b); }).map(function(k){
-    var x = map[k], c = ticketCost(x.tickets);
-    x.partEmploye = c.partEmploye; x.partEntreprise = c.partEntreprise; x.coutTotal = c.total;
+    var x = map[k];
+    x.partEmploye = x.cPE||0; x.partEntreprise = x.cPEnt||0; x.coutTotal = x.cTot||0;
     return x;
   });
 }
@@ -476,7 +573,7 @@ function supplementMontant(s){
 }
 function supplementsInWeeks(weekIds){
   return Object.keys(state.supplements).map(function(id){ return Object.assign({id:id}, state.supplements[id]); })
-    .filter(function(s){ return weekIds.indexOf(s.week)!==-1; })
+    .filter(function(s){ return weekIds.indexOf(s.week)!==-1 && inRange(weekIds, s.week, normWord(s.day)); })
     .sort(function(a,b){ return (a.week+a.day).localeCompare(b.week+b.day); });
 }
 function weekLabelShort(weekId){ var w=state.weeks[weekId]; return w? ('S'+w.numero) : weekId; }
@@ -553,13 +650,24 @@ function knownDishes(){
   });
   return out.sort(function(a,b){ return a.localeCompare(b,'fr'); });
 }
+function fmtDateLong(iso){ var p = iso.split('-'); return fmtDateShort(iso)+' '+p[0]; }
 function resolvePeriod(pid){
   var cycles = getCycles(), weeks = getSortedWeeks();
-  var options = cycles.map(function(c){ return {id:c.id, label:c.label}; });
+  var options = cycles.slice().reverse().map(function(c){ return {id:c.id, label:c.label}; });
+  options.push({id:'custom', label:'Dates libres…'});
   options.push({id:'all', label:'Toutes les semaines'});
   weeks.slice().reverse().forEach(function(w){ options.push({id:'w:'+w.id, label:w.label+' · '+fmtDateShort(w.debut)}); });
-  var weekIds=[], label='Toutes les semaines', file='Toutes_les_semaines';
-  if(!pid || pid==='all'){ weekIds = weeks.map(function(w){return w.id;}); }
+  var weekIds=[], label='Toutes les semaines', file='Toutes_les_semaines', range=null;
+  if(pid==='custom'){
+    var f = ui.periodFrom, t = ui.periodTo;
+    if(!f || !t){ var last = weeks[weeks.length-1]; f = f || (last?last.debut:todayISO()); t = t || (last?weekFin(last):todayISO()); ui.periodFrom=f; ui.periodTo=t; }
+    if(f>t){ var x=f; f=t; t=x; }
+    range = {from:f, to:t};
+    weekIds = weeks.filter(function(w){ return w.debut<=t && weekFin(w)>=f; }).map(function(w){ return w.id; });
+    weekIds.range = range;
+    label = 'Du '+fmtDateLong(f)+' au '+fmtDateLong(t); file = f+'_au_'+t;
+  }
+  else if(!pid || pid==='all'){ weekIds = weeks.map(function(w){return w.id;}); }
   else if(pid.indexOf('w:')===0 && state.weeks[pid.slice(2)]){
     weekIds=[pid.slice(2)]; label = state.weeks[weekIds[0]].label; file = weekIds[0];
   } else {
@@ -567,7 +675,23 @@ function resolvePeriod(pid){
     if(cyc){ weekIds = cyc.weekIds; label = cyc.label; file='Cycle'+cyc.index; }
     else { weekIds = weeks.map(function(w){return w.id;}); }
   }
-  return {options:options, weekIds:weekIds, label:label, file:file, id:pid||'all'};
+  return {options:options, weekIds:weekIds, label:label, file:file, id:pid||'all', range:range};
+}
+/* Période unique partagée par Rapports, Plats et Suppléments (par défaut : dernier cycle) */
+function curPeriod(){
+  if(!ui.period){ var c = getCycles(); ui.period = c.length ? c[c.length-1].id : 'all'; }
+  return resolvePeriod(ui.period);
+}
+function renderPeriodBar(extra){
+  var per = curPeriod();
+  return '<div class="card period-bar"><div class="form-row">'+
+    '<div class="field"><label>Période (commune à Rapports, Plats et Suppléments)</label><select data-action="period">'+
+      per.options.map(function(o){ return '<option value="'+o.id+'"'+(o.id===per.id?' selected':'')+'>'+esc(o.label)+'</option>'; }).join('')+'</select></div>'+
+    (per.id==='custom' ? '<div class="field"><label>Du</label><input type="date" data-action="period-from" value="'+esc(ui.periodFrom)+'"></div>'+
+      '<div class="field"><label>Au</label><input type="date" data-action="period-to" value="'+esc(ui.periodTo)+'"></div>' : '')+
+    (extra||'')+
+    '<div class="note" style="align-self:flex-end;margin-left:auto">'+esc(per.label)+' · '+per.weekIds.length+' semaine(s)</div>'+
+  '</div></div>';
 }
 /* Agrège, pour des semaines / un groupe / une personne : plats choisis par personne et globalement */
 function computePlats(weekIds, groupFilter, empId){
@@ -581,6 +705,7 @@ function computePlats(weekIds, groupFilter, empId){
       var o = state.orders[wid+'__'+id]; if(!o) return;
       DAYS.forEach(function(d){
         var v = o[d]; if(v!=='menu1' && v!=='menu2') return;
+        if(!inRange(weekIds, wid, d)) return;
         var dish = dishFor(wid,d,v), key = dish ? dishKey(dish) : null;
         row.tickets++; totTickets++;
         if(v==='menu1') row.m1++; else row.m2++;
@@ -621,11 +746,14 @@ function scheduleRender(){
     var active = document.activeElement;
     var vc = document.getElementById('view-content');
     if(active && vc && vc.contains(active) && (active.tagName==='INPUT'||active.tagName==='TEXTAREA')){
-      return; // user is typing; defer until blur / hash change
+      renderPending = true; return; // user is typing; defer until blur / hash change
     }
+    renderPending = false;
     route();
   });
 }
+var renderPending = false;
+document.addEventListener('focusout', function(){ if(renderPending) setTimeout(function(){ if(renderPending) scheduleRender(); }, 0); });
 function setSyncState(ok){
   var dot = document.getElementById('sync-dot'), txt = document.getElementById('sync-text');
   if(!dot) return;
@@ -641,6 +769,7 @@ async function initCapabilities(){
     downloadsCap = await claude.use('downloads');
   }catch(e){ db=null; }
   if(!db){ renderNoDb(); return; }
+  db = wrapDbForUndo(db);
   if(window.CANTINE_ROLE === 'lecture') readOnly = true;
   setSyncState(false);
   if(window.CANTINE_ROLE === 'admin'){
@@ -657,6 +786,7 @@ async function initCapabilities(){
   subscribeDoc('config/tarifs','tarifs', {menuPlein:1500, partEmploye:500, supplementCategories:[]});
   subscribeDoc('config/groupes','groupes', {liste:DEFAULT_GROUPS.slice()});
   subscribeDoc('config/plats','platsCfg', {});
+  subscribeDoc('config/factures','factures', {liste:{}});
   if(window.CANTINE_ROLE === 'admin' || !window.CANTINE_ROLE){
     subscribeDoc('config/majDonnees','majDonnees', {appliques:{}});
     fetchMajPaquets();
@@ -815,8 +945,10 @@ async function deleteSupplement(id){
   try{ await db.doc('supplements/'+id).delete(); toast('Supprimé.'); }
   catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
-async function saveTarifs(data){
-  try{ await db.doc('config/tarifs').set(data); toast('Tarifs enregistrés.'); }
+async function saveTarifs(data, msg){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var full = Object.assign({}, JSON.parse(JSON.stringify(state.tarifs||{})), data);
+  try{ await db.doc('config/tarifs').set(full); toast(msg||'Tarifs enregistrés.'); }
   catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 
@@ -881,7 +1013,7 @@ function legendHTML(items){
 
 /* ============================== render: shell ============================== */
 function highlightTab(view){
-  document.querySelectorAll('#nav-tabs a').forEach(function(a){
+  document.querySelectorAll('#nav-tabs a, #bottom-nav a').forEach(function(a){
     a.classList.toggle('active', a.dataset.tab===view);
   });
 }
@@ -904,7 +1036,7 @@ function renderDashboard(){
   var current = cycles[cycles.length-1];
   var previous = cycles.length>1 ? cycles[cycles.length-2] : null;
   var consCur = computeConsolidation(current.weekIds, null);
-  var costCur = ticketCost(consCur.totTickets);
+  var costCur = consCur.cost;
   var supplCur = supplementsInWeeks(current.weekIds);
   var supplCurTotal = supplCur.reduce(function(s,x){return s+supplementMontant(x);},0);
   var globalCur = costCur.total+supplCurTotal;
@@ -912,7 +1044,7 @@ function renderDashboard(){
   var consPrev=null, costPrev=null, globalPrev=null;
   if(previous){
     consPrev = computeConsolidation(previous.weekIds,null);
-    costPrev = ticketCost(consPrev.totTickets);
+    costPrev = consPrev.cost;
     var supplPrev = supplementsInWeeks(previous.weekIds).reduce(function(s,x){return s+supplementMontant(x);},0);
     globalPrev = costPrev.total+supplPrev;
   }
@@ -941,7 +1073,7 @@ function renderDashboard(){
   var cycleLabels=[], cycleCosts=[];
   cycles.forEach(function(cy){
     var c = computeConsolidation(cy.weekIds,null);
-    var cost = ticketCost(c.totTickets);
+    var cost = c.cost;
     var suppl = supplementsInWeeks(cy.weekIds).reduce(function(s,x){return s+supplementMontant(x);},0);
     cycleLabels.push('C'+cy.index);
     cycleCosts.push(cost.total+suppl);
@@ -1229,7 +1361,8 @@ function renderSupplementsView(){
   var weekOptions = ['Toutes'].concat(weeks.map(function(w){return w.id;}));
 
   var all = Object.keys(state.supplements).map(function(id){ return Object.assign({id:id}, state.supplements[id]); });
-  var filtered = ui.supplWeek==='Toutes' ? all : all.filter(function(s){return s.week===ui.supplWeek;});
+  var sper = curPeriod();
+  var filtered = supplementsInWeeks(sper.weekIds);
   var dayIdx = {}; DAYS.forEach(function(d,i){ dayIdx[DAY_LABELS[d]]=i; dayIdx[d]=i; });
   filtered.sort(function(a,b){ return b.week.localeCompare(a.week) || ((dayIdx[a.day]||0)-(dayIdx[b.day]||0)) || supplPerson(a).localeCompare(supplPerson(b),'fr'); });
   var total = filtered.reduce(function(s,x){return s+supplementMontant(x);},0);
@@ -1258,13 +1391,8 @@ function renderSupplementsView(){
   if(nLink && !readOnly) html += '<div class="banner" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+nLink+' ancien(s) supplément(s) peuvent être reliés automatiquement à une personne du personnel (le texte d\'origine est conservé).'+
     '<button class="btn btn-sm btn-accent" data-action="suppl-link-old" style="margin-left:auto">Relier maintenant</button></div>';
 
-  html += '<div class="card"><div class="form-row" style="margin-bottom:10px">'+
-    '<div class="field"><label>Période</label><select data-action="suppl-week-filter">'+weekOptions.map(function(w){
-      var lbl = w==='Toutes' ? 'Toutes les semaines' : (state.weeks[w]?state.weeks[w].label:w);
-      return '<option value="'+w+'"'+(w===ui.supplWeek?' selected':'')+'>'+esc(lbl)+'</option>';
-    }).join('')+'</select></div>'+
-    '<div style="margin-left:auto;text-align:right"><div class="kpi-label">Total période</div><div class="kpi-value tabular" style="font-size:19px">'+fmtCFA(total)+'</div></div>'+
-  '</div>';
+  html += renderPeriodBar('<div style="text-align:right;align-self:flex-end"><div class="kpi-label">Total période</div><div class="kpi-value tabular" style="font-size:19px">'+fmtCFA(total)+'</div></div>');
+  html += '<div class="card">';
   if(flaggedCount) html += '<div class="banner">⚠ '+flaggedCount+' ligne(s) sans catégorie — choisissez une catégorie ci-dessous pour les inclure dans les coûts.</div>';
 
   if(!filtered.length){
@@ -1275,7 +1403,7 @@ function renderSupplementsView(){
       var montant = supplementMontant(s);
       html += '<tr'+(!s.categorie?' class="flag-row"':'')+'>'+
         '<td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(DAY_LABELS[normWord(s.day)]||s.day)+'</td>'+
-        '<td>'+esc(supplPerson(s))+(s.employee?'':' <span class="note" title="Non relié à une personne du personnel">·&nbsp;non relié</span>')+'</td><td>'+esc(supplArticle(s)||'—')+'</td>'+
+        '<td>'+(nominatif()?esc(supplPerson(s))+(s.employee?'':' <span class="note" title="Non relié à une personne du personnel">·&nbsp;non relié</span>'):'<span class="note">réservé</span>')+'</td><td>'+esc(supplArticle(s)||'—')+'</td>'+
         '<td><select data-action="set-suppl-categorie" data-id="'+s.id+'"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===s.categorie?' selected':'')+'>'+esc(c.nom)+'</option>';}).join('')+'</select></td>'+
         '<td><input type="number" min="1" value="'+(s.quantite||1)+'" style="width:56px" data-action="set-suppl-qte" data-id="'+s.id+'"></td>'+
         '<td class="tabular">'+fmtCFA(montant)+'</td>'+
@@ -1317,6 +1445,31 @@ function renderTarifsView(){
     '<div class="form-row" style="margin-top:14px"><button class="btn btn-accent" type="submit">Enregistrer les tarifs</button></div>'+
   '</form>';
 
+  var hist = (t.historique||[]).slice().sort(function(a,b){ return a.dateEffet<b.dateEffet?-1:1; });
+  html += '<div class="card" style="margin-top:18px"><h3 class="section-title">Historique des tarifs (date d\'effet)</h3>'+
+    '<p class="note" style="margin-bottom:10px">Chaque repas est valorisé au tarif en vigueur <strong>le jour du repas</strong>. Un changement de tarif ne modifie donc pas les périodes passées. '+
+    (hist.length ? 'Le premier tarif s\'applique aussi à toutes les dates antérieures.' : 'Sans historique, le tarif ci-dessus s\'applique à toutes les dates.')+'</p>';
+  if(hist.length){
+    html += '<div class="table-wrap"><table><thead><tr><th>À partir du</th><th>Prix plein</th><th>Part employé</th><th>Part entreprise</th><th></th></tr></thead><tbody>'+
+      hist.map(function(h){ return '<tr><td>'+esc(h.dateEffet<'2001'?'Depuis le début':fmtDateLong(h.dateEffet))+'</td><td class="tabular">'+fmtCFA(h.menuPlein)+'</td><td class="tabular">'+fmtCFA(h.partEmploye)+'</td><td class="tabular">'+fmtCFA(h.menuPlein-h.partEmploye)+'</td>'+
+        '<td><button class="btn btn-sm btn-ghost btn-danger" data-action="remove-tarif-date" data-date="'+esc(h.dateEffet)+'">Retirer</button></td></tr>'; }).join('')+
+      '</tbody></table></div>';
+  } else {
+    html += '<div class="banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">Proposition d\'après vos tarifs : jusqu\'au 4 oct. 2026, 1 500 F dont 750 F employé ; à partir du 5 oct. 2026, 1 500 F dont 500 F employé.'+
+      '<button class="btn btn-sm btn-accent" data-action="prefill-tarifs" style="margin-left:auto">Enregistrer cet historique</button></div>';
+  }
+  html += '<form data-action="add-tarif-date" class="form-row" style="margin-top:10px">'+
+    '<div class="field"><label>À partir du</label><input type="date" name="dateEffet" required></div>'+
+    '<div class="field"><label>Prix plein</label><input type="number" name="plein" min="0" value="'+t.menuPlein+'" style="width:110px" required></div>'+
+    '<div class="field"><label>Part employé</label><input type="number" name="employe" min="0" value="'+t.partEmploye+'" style="width:110px" required></div>'+
+    '<button class="btn" type="submit">+ Ajouter un tarif daté</button></form></div>';
+
+  var lockV = (function(){ try{ var v = localStorage.getItem('cantine_lock_min'); return v===null ? '30' : v; }catch(e){ return '30'; } })();
+  html += '<div class="card" style="margin-top:18px"><h3 class="section-title">Réglages de cet appareil</h3>'+
+    '<div class="form-row"><div class="field"><label>Verrouillage automatique après inactivité</label><select data-action="set-lock">'+
+      [['0','Jamais (appareil personnel)'],['5','5 minutes'],['10','10 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 heure']].map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===lockV?' selected':'')+'>'+o[1]+'</option>'; }).join('')+
+    '</select></div><p class="note" style="align-self:flex-end">Sur un poste partagé, choisissez une durée courte : l\'application vous déconnecte et redemande le mot de passe.</p></div></div>';
+
   var isAdmin = !window.CANTINE_ROLE || window.CANTINE_ROLE==='admin';
   if(isAdmin){
     html += '<div class="card" style="margin-top:18px"><h3 class="section-title">Sauvegarde des données</h3>'+
@@ -1351,20 +1504,55 @@ async function exportBackup(){
   cols.config = {};
   if(state.tarifs) cols.config.tarifs = state.tarifs;
   if(state.groupes) cols.config.groupes = state.groupes;
+  if(state.platsCfg && Object.keys(state.platsCfg).length) cols.config.plats = state.platsCfg;
+  if(state.factures && state.factures.liste && Object.keys(state.factures.liste).length) cols.config.factures = state.factures;
   var today = isoDate(new Date());
   var blob = new Blob([JSON.stringify({format:'cantine-oma-sauvegarde', version:1, date:today, collections:cols}, null, 1)], {type:'application/json'});
   await saveBlobFile(blob, 'Sauvegarde_Cantine_OMA_'+today+'.json', 'Sauvegarde téléchargée.', "Échec de l'export.");
 }
+/* Boîte de dialogue simple : renvoie l'identifiant du bouton choisi (ou null) */
+function askDialog(titre, corpsHTML, boutons){
+  return new Promise(function(resolve){
+    var m = document.getElementById('dialog-back');
+    m.innerHTML = '<div class="modal" role="dialog" aria-label="'+esc(titre)+'"><h3>'+esc(titre)+'</h3>'+corpsHTML+
+      '<div class="form-row" style="justify-content:flex-end;margin-top:14px;flex-wrap:wrap">'+boutons.map(function(bt){ return '<button type="button" class="btn'+(bt.accent?' btn-accent':'')+'" data-dlg="'+bt.id+'">'+esc(bt.label)+'</button>'; }).join('')+'</div></div>';
+    m.hidden = false;
+    function done(v){ m.hidden = true; m.innerHTML=''; m.removeEventListener('click', onClick); resolve(v); }
+    function onClick(e){ var bt = e.target.closest('[data-dlg]'); if(bt) done(bt.dataset.dlg==='cancel'?null:bt.dataset.dlg); else if(e.target===m) done(null); }
+    m.addEventListener('click', onClick);
+  });
+}
+var IMPORT_COLS = {employees:'Personnel', weeks:'Semaines', orders:'Commandes', supplements:'Suppléments', menus:'Menus', config:'Réglages'};
 async function importBackup(file){
   if(readOnly){ toast("Lecture seule : modification impossible.", 'bad'); return; }
   var payload;
   try{ payload = JSON.parse(await file.text()); }catch(e){ toast("Fichier illisible : ce n'est pas une sauvegarde valide.", 'bad'); return; }
   if(!payload || payload.format!=='cantine-oma-sauvegarde' || !payload.collections){ toast("Ce fichier n'est pas une sauvegarde de Cantine OMA.", 'bad'); return; }
-  var jobs = [];
+  var cfgMap = {tarifs:'tarifs', groupes:'groupes', plats:'platsCfg', factures:'factures'};
+  var stats = {}, jobsNew = [], jobsDiff = [];
   Object.keys(payload.collections).forEach(function(col){
-    var docs = payload.collections[col] || {};
-    Object.keys(docs).forEach(function(id){ jobs.push([col+'/'+id, docs[id]]); });
+    if(!IMPORT_COLS[col]) return;
+    var docs = payload.collections[col] || {}, st = stats[col] = {nouveaux:0, identiques:0, differents:0};
+    Object.keys(docs).forEach(function(id){
+      var cur = col==='config' ? (cfgMap[id] ? state[cfgMap[id]] : undefined) : (state[col]||{})[id];
+      if(col==='config' && !cfgMap[id]) return;
+      var job = [col+'/'+id, docs[id]];
+      if(cur===undefined || cur===null){ st.nouveaux++; jobsNew.push(job); }
+      else if(JSON.stringify(cur)===JSON.stringify(docs[id])) st.identiques++;
+      else { st.differents++; jobsDiff.push(job); }
+    });
   });
+  var rows = Object.keys(stats).map(function(c){ var x = stats[c]; return '<tr><td>'+IMPORT_COLS[c]+'</td><td class="tabular">'+x.nouveaux+'</td><td class="tabular">'+x.identiques+'</td><td class="tabular" style="'+(x.differents?'color:var(--bad);font-weight:700':'')+'">'+x.differents+'</td></tr>'; }).join('');
+  var corps = '<p class="note">Sauvegarde du '+esc(payload.date||'?')+'. Rien n\'est supprimé ; les éléments absents du fichier restent tels quels.</p>'+
+    '<div class="table-wrap"><table style="min-width:0"><thead><tr><th></th><th>Nouveaux</th><th>Identiques</th><th>Différents</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="note" style="margin-top:8px">« Différents » : l\'élément existe déjà avec un autre contenu. Le remplacer écrase la version actuelle par celle du fichier.</p>';
+  var btns = [{id:'cancel', label:'Annuler'}];
+  if(jobsNew.length) btns.push({id:'new', label:'Ajouter les nouveaux ('+jobsNew.length+')', accent:!jobsDiff.length});
+  if(jobsDiff.length) btns.push({id:'all', label:'Ajouter et remplacer les différents ('+jobsDiff.length+')', accent:true});
+  if(!jobsNew.length && !jobsDiff.length){ toast('Ce fichier ne contient rien de nouveau : tout est déjà identique.'); return; }
+  var choix = await askDialog('Importer une sauvegarde', corps, btns);
+  if(!choix) return;
+  var jobs = choix==='all' ? jobsNew.concat(jobsDiff) : jobsNew;
   toast('Import en cours : '+jobs.length+' éléments…');
   var done = 0, failed = 0;
   for(var i=0;i<jobs.length;i+=25){
@@ -1535,6 +1723,215 @@ async function majForget(id){
   try{ await db.doc('config/majDonnees').set({appliques:ap}); }catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 
+
+/* ============================== Annuler (dernière modification) ==============================
+   Chaque écriture est précédée d'une copie de l'état d'avant. Les écritures rapprochées (1,5 s)
+   forment un seul groupe annulable pendant 8 secondes. */
+var UNDO_CFG_KEYS = {tarifs:'tarifs', groupes:'groupes', plats:'platsCfg', factures:'factures'};
+var undoGroup = null, undoTimer = null, undoing = false, rawDb = null;
+function undoPrev(path){
+  var p = path.split('/'), col = p[0], id = p[1];
+  if(col==='config'){ var k = UNDO_CFG_KEYS[id]; return k ? (state[k] ? JSON.parse(JSON.stringify(state[k])) : undefined) : null; }
+  if(col==='utilisateurs') return null;
+  var v = state[col] && state[col][id];
+  return v===undefined ? undefined : JSON.parse(JSON.stringify(v));
+}
+function undoRecord(path, prev){
+  if(undoing || prev===null) return;
+  var now = Date.now();
+  if(!undoGroup || now-undoGroup.t>1500) undoGroup = {t:now, ops:{}};
+  undoGroup.t = now;
+  if(!(path in undoGroup.ops)) undoGroup.ops[path] = prev;
+  showUndoBar();
+}
+function showUndoBar(){
+  var bar = document.getElementById('undo-bar'); if(!bar) return;
+  var n = Object.keys(undoGroup.ops).length;
+  document.getElementById('undo-text').textContent = n>1 ? n+' modifications enregistrées' : 'Modification enregistrée';
+  bar.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(function(){ bar.hidden = true; undoGroup = null; }, 8000);
+}
+async function undoLast(){
+  if(!undoGroup) return;
+  var g = undoGroup; undoGroup = null; clearTimeout(undoTimer);
+  document.getElementById('undo-bar').hidden = true;
+  undoing = true;
+  try{
+    var paths = Object.keys(g.ops);
+    for(var i=0;i<paths.length;i++){
+      var prev = g.ops[paths[i]];
+      if(prev===undefined) await rawDb.doc(paths[i]).delete();
+      else await rawDb.doc(paths[i]).set(prev);
+    }
+    toast('Modification annulée.');
+  }catch(err){ toast(dbErrMsg(err, "L'annulation n'a pas pu être enregistrée."), 'bad'); }
+  undoing = false;
+}
+function wrapDbForUndo(db0){
+  rawDb = db0;
+  return {
+    collection: function(name){
+      var c = db0.collection(name);
+      return { onSnapshot: function(a,b){ return c.onSnapshot(a,b); },
+               add: function(d){ return c.add(d).then(function(ref){ if(ref && ref.id) undoRecord(name+'/'+ref.id, undefined); return ref; }); } };
+    },
+    doc: function(path){
+      var d = db0.doc(path);
+      function rec(){ undoRecord(path, undoPrev(path)); }
+      return { onSnapshot: function(a,b){ return d.onSnapshot(a,b); },
+               get: d.get ? function(){ return d.get(); } : undefined,
+               set: function(x,o){ var prev = undoPrev(path); return (o ? d.set(x,o) : d.set(x)).then(function(r){ undoRecord(path, prev); return r; }); },
+               update: function(x){ var prev = undoPrev(path); return d.update(x).then(function(r){ undoRecord(path, prev); return r; }); },
+               delete: function(){ var prev = undoPrev(path); return d.delete().then(function(r){ undoRecord(path, prev); return r; }); } };
+    }
+  };
+}
+document.addEventListener('click', function(e){ if(e.target && e.target.id==='undo-btn') undoLast(); });
+
+/* ============================== Alertes ============================== */
+function computeAlerts(){
+  var out = [], t = todayISO(), weeks = getSortedWeeks();
+  var cur = null; weeks.forEach(function(w){ if(w.debut<=t && t<=weekFin(w)) cur = w; });
+  var dow = (new Date().getDay()+6)%7; /* 0 = lundi */
+  if(!cur) out.push({niveau:'bad', txt:'La semaine en cours n\'est pas créée : les commandes ne peuvent pas être saisies.', lien:'#saisie', btn:'Créer la semaine'});
+  else {
+    if(!weekHasMenu(cur.id)) out.push({niveau:'bad', txt:'Le menu de la semaine en cours ('+cur.label+') n\'est pas saisi.', lien:'#menus', action:'menu-goto', week:cur.id, btn:'Saisir le menu'});
+    if(dow>=4){
+      var nd = new Date(cur.debut+'T00:00:00Z'); nd.setUTCDate(nd.getUTCDate()+7);
+      var nextIso = isoDate(nd), next = weeks.filter(function(w){ return w.debut===nextIso; })[0];
+      if(!next || !weekHasMenu(next.id)) out.push({niveau:'warn', txt:'Le menu de la semaine prochaine (communiqué le vendredi) n\'est pas encore saisi.', lien:'#menus', btn:'Menus'});
+    }
+    /* jours ouvrés passés sans aucune commande */
+    var empty = [];
+    ['lundi','mardi','mercredi','jeudi','vendredi'].forEach(function(d, i){
+      if(i>=dow) return;
+      var n = 0; Object.keys(state.orders).forEach(function(k){ var o = state.orders[k]; if(o.week===cur.id && (o[d]==='menu1'||o[d]==='menu2')) n++; });
+      if(!n) empty.push(DAY_LABELS[d]);
+    });
+    if(empty.length) out.push({niveau:'warn', txt:'Aucune commande saisie pour : '+empty.join(', ')+' (semaine en cours).', lien:'#saisie', btn:'Saisie'});
+  }
+  var nCat = Object.keys(state.supplements).filter(function(id){ return !state.supplements[id].categorie; }).length;
+  if(nCat) out.push({niveau:'warn', txt:nCat+' supplément(s) sans catégorie : ils ne sont pas comptés dans les coûts.', lien:'#supplements', btn:'Suppléments'});
+  /* dernier cycle complet sans facture, ou facture avec écart */
+  var cycles = getCycles(), liste = (state.factures && state.factures.liste) || {};
+  cycles.forEach(function(c){
+    if(c.weekIds.length<4) return;
+    var last = state.weeks[c.weekIds[c.weekIds.length-1]]; if(!last || weekFin(last)>=t) return;
+    var key = 'Cycle'+c.index, f = liste[key];
+    if(!f) { if(c===cycles[cycles.length-1] || c===cycles[cycles.length-2]) out.push({niveau:'warn', txt:'Facture du traiteur non saisie pour le '+c.label+'.', lien:'#rapports', action:'goto-facture', period:c.id, btn:'Rapprocher'}); return; }
+    var cons = computeConsolidation(c.weekIds, null, true);
+    if(f.repas!=null && f.repas!==cons.totTickets) out.push({niveau:'bad', txt:'Écart de '+(f.repas-cons.totTickets>0?'+':'')+(f.repas-cons.totTickets)+' repas entre la facture et les tickets ('+c.label+').', lien:'#rapports', action:'goto-facture', period:c.id, btn:'Voir'});
+  });
+  var nb = majPending().length;
+  if(nb && !readOnly) out.push({niveau:'info', txt:nb+' mise(s) à jour de données en attente de validation.', lien:'#majdonnees', btn:'Valider'});
+  var hist = state.tarifs && state.tarifs.historique;
+  if(!readOnly && (!hist || !hist.length)) out.push({niveau:'info', txt:'L\'historique des tarifs n\'est pas enregistré : les repas d\'avant le 5 oct. 2026 sont valorisés au tarif actuel.', lien:'#tarifs', btn:'Tarifs'});
+  return out;
+}
+function updateAlertBadge(){
+  var b = document.getElementById('alert-badge'); if(!b) return;
+  var n = computeAlerts().filter(function(a){ return a.niveau!=='info'; }).length;
+  b.textContent = n; b.hidden = !n;
+}
+function renderAlertes(){
+  var al = computeAlerts();
+  var html = '<div class="view-header"><div><h1>Alertes</h1><p class="view-sub">Points à vérifier, recalculés à chaque ouverture</p></div></div>';
+  if(!al.length) return html+'<div class="card"><p class="note">Rien à signaler. ✓</p></div>';
+  var col = {bad:'var(--bad)', warn:'var(--warn)', info:'var(--accent)'};
+  html += '<div class="card"><ul class="alert-list" style="list-style:none;padding:0;margin:0">'+al.map(function(a){
+    var btn = a.action ? '<button class="btn btn-sm" data-action="'+a.action+'"'+(a.week?' data-week="'+a.week+'"':'')+(a.period?' data-period="'+a.period+'"':'')+'>'+esc(a.btn)+'</button>' : '<a class="btn btn-sm" href="'+a.lien+'">'+esc(a.btn)+'</a>';
+    return '<li style="display:flex;gap:10px;align-items:center;border-left:4px solid '+col[a.niveau]+';padding:8px 12px;background:var(--surface-2,transparent);border-radius:6px"><span style="flex:1">'+esc(a.txt)+'</span>'+btn+'</li>';
+  }).join('')+'</ul></div>';
+  return html;
+}
+
+/* ============================== Saisie rapide d'une commande ============================== */
+var quick = {emp:'', date:'', menu:''};
+function openQuick(){
+  quick = {emp:'', date:todayISO(), menu:''};
+  renderQuick(); document.getElementById('quick-modal').hidden = false;
+  setTimeout(function(){ var f = document.getElementById('q-emp'); if(f) f.focus(); }, 30);
+}
+function closeQuick(){ document.getElementById('quick-modal').hidden = true; }
+function quickTarget(){
+  var dt = quick.date; if(!dt) return null;
+  var w = getSortedWeeks().filter(function(x){ return x.debut<=dt && dt<=weekFin(x); })[0];
+  var d = new Date(dt+'T00:00:00Z'), day = DAYS[(d.getUTCDay()+6)%7];
+  return {week:w||null, day:day, iso:isoWeekOfDate(d)};
+}
+function renderQuick(){
+  var m = document.getElementById('quick-modal'); if(!m) return;
+  var tg = quickTarget(), empId = findEmployeeByName(quick.emp);
+  var cur = (tg && tg.week && empId) ? ((state.orders[tg.week.id+'__'+empId]||{})[tg.day]||'aucun') : null;
+  var info = '';
+  if(tg && !tg.week) info = '<p class="note">La semaine '+tg.iso.week+' n\'existe pas encore : elle sera créée à l\'enregistrement.</p>';
+  if(tg && tg.week && empId && WEEKEND.indexOf(tg.day)!==-1 && permanenceIds(tg.week.id, tg.day).indexOf(empId)===-1)
+    info += '<p class="note" style="color:var(--warn)">Week-end : '+esc(state.employees[empId].nom)+' n\'est pas de permanence ce jour. Ajoutez-le à la permanence dans Saisie.</p>';
+  if(cur && cur!=='aucun') info += '<p class="note">Déjà commandé : '+(cur==='menu1'?'Menu 1':'Menu 2')+'. Un nouveau choix remplace l\'ancien (1 ticket par jour).</p>';
+  var dish = function(mk){ return tg && tg.week ? (dishFor(tg.week.id, tg.day, mk)||'plat non saisi') : 'plat non saisi'; };
+  var sel = quick.menu || (cur||'');
+  m.innerHTML = '<div class="modal" role="dialog" aria-label="Saisie rapide"><h3>Saisie rapide d\'une commande</h3>'+
+    '<div class="field"><label>Personne</label><input id="q-emp" list="q-emp-list" value="'+esc(quick.emp)+'" placeholder="Tapez un nom…" autocomplete="off" style="width:100%"></div>'+
+    '<datalist id="q-emp-list">'+sortEmployeeIds(activeEmployeeIds({})).map(function(id){ return '<option value="'+esc(state.employees[id].nom)+'"></option>'; }).join('')+'</datalist>'+
+    '<div class="field" style="margin-top:8px"><label>Date</label><input id="q-date" type="date" value="'+esc(quick.date)+'"> <span class="note">'+(tg?DAY_LABELS[tg.day]:'')+'</span></div>'+
+    '<div class="qmenu">'+
+      '<button type="button" data-q="menu1" class="'+(sel==='menu1'?'on':'')+'"><strong>Menu 1</strong><small>'+esc(dish('menu1'))+'</small></button>'+
+      '<button type="button" data-q="menu2" class="'+(sel==='menu2'?'on':'')+'"><strong>Menu 2</strong><small>'+esc(dish('menu2'))+'</small></button>'+
+      '<button type="button" data-q="aucun" class="'+(sel==='aucun'?'on':'')+'" style="grid-column:1/3"><strong>Aucun repas</strong><small>Retirer la commande de ce jour</small></button>'+
+    '</div>'+info+
+    '<div class="form-row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="q-cancel">Fermer</button><button type="button" class="btn btn-accent" id="q-save">Enregistrer</button></div></div>';
+}
+async function saveQuick(){
+  var empId = findEmployeeByName(quick.emp);
+  if(!empId){ toast('Choisissez une personne de la liste du personnel.', 'bad'); return; }
+  if(!quick.menu){ toast('Choisissez Menu 1, Menu 2 ou Aucun.', 'bad'); return; }
+  var tg = quickTarget(); if(!tg){ toast('Indiquez la date.', 'bad'); return; }
+  var wid = tg.week ? tg.week.id : await createWeek(tg.iso.week, tg.iso.year);
+  if(!wid) return;
+  if(WEEKEND.indexOf(tg.day)!==-1 && quick.menu!=='aucun' && permanenceIds(wid, tg.day).indexOf(empId)===-1){ toast('Cette personne n\'est pas de permanence ce '+DAY_LABELS[tg.day].toLowerCase()+'.', 'bad'); return; }
+  await setOrderCell(wid, empId, tg.day, quick.menu);
+  toast(state.employees[empId].nom+' · '+DAY_LABELS[tg.day]+' '+fmtDateShort(quick.date)+' : '+(quick.menu==='aucun'?'aucun repas':quick.menu==='menu1'?'Menu 1':'Menu 2'));
+  quick.emp=''; quick.menu=''; renderQuick();
+  var f = document.getElementById('q-emp'); if(f) f.focus();
+}
+document.addEventListener('click', function(e){
+  var t = e.target;
+  if(t.id==='quick-fab'){ openQuick(); return; }
+  var m = document.getElementById('quick-modal'); if(!m || m.hidden || !m.contains(t)) return;
+  if(t===m || t.id==='q-cancel'){ closeQuick(); return; }
+  if(t.id==='q-save'){ saveQuick(); return; }
+  var b = t.closest('[data-q]'); if(b){ quick.menu = b.dataset.q; renderQuick(); }
+});
+document.addEventListener('change', function(e){
+  if(e.target.id==='q-emp'){ quick.emp = e.target.value; setTimeout(renderQuick, 0); }
+  if(e.target.id==='q-date'){ quick.date = e.target.value; quick.menu=''; setTimeout(renderQuick, 0); }
+});
+document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ var m = document.getElementById('quick-modal'); if(m && !m.hidden) closeQuick(); } });
+
+
+/* ============================== Guide d'utilisation ============================== */
+function renderGuide(){
+  var sec = [
+    ['Démarrer la semaine', 'Dans <a href="#saisie">Saisie</a>, créez la semaine (numéro et année) si elle n\'existe pas. Saisissez le menu dans <a href="#menus">Menus › Saisie d\'une semaine</a> dès que le traiteur le communique (le vendredi). L\'onglet Alertes 🔔 vous le rappelle.'],
+    ['Saisir les commandes', 'Dans <a href="#saisie">Saisie</a>, cliquez M1, M2 ou – pour chaque personne et chaque jour (1 ticket par personne et par jour). Le samedi et le dimanche, seules les personnes ajoutées à la permanence peuvent commander. Le bouton <strong>＋ Commande</strong> en bas à droite permet une saisie rapide depuis n\'importe quel écran.'],
+    ['Annuler une erreur', 'Après chaque modification, un bandeau « Annuler » apparaît en bas à gauche pendant 8 secondes : il rétablit la situation précédente.'],
+    ['Personnel', 'Dans <a href="#employes">Personnel</a> : ajout un par un ou en lot (coller une liste depuis Excel), dates d\'entrée et de sortie, statut Actif/Inactif. Une personne n\'est jamais supprimée : désactivée, elle disparaît de la saisie des semaines suivantes mais reste dans l\'historique.'],
+    ['Suppléments', 'Dans <a href="#supplements">Suppléments</a>, choisissez la personne et le supplément : la catégorie (et donc le prix) se remplit d\'après les saisies précédentes. Les lignes « Non classé » ne sont pas comptées dans les coûts.'],
+    ['Menus et orthographe des plats', '<a href="#menus">Menus › Harmonisation des plats</a> regroupe les écritures d\'un même plat. Les règles d\'orthographe (ex. Adémè = Adémèdessi, Epokumé ≠ Akumé) servent à compter ensemble les plats dans les rapports.'],
+    ['Période des rapports', 'La période choisie en haut des <a href="#rapports">Rapports</a> (cycle de 4 semaines, une semaine, toutes, ou dates libres) s\'applique aussi aux Plats et aux Suppléments. Le cycle de 4 semaines reste la référence de facturation.'],
+    ['Rapports et exports', 'Consolidation (tickets, parts employés et entreprise, totaux par entité), Récap hebdomadaire (format Excel du traiteur), Plats les plus choisis, Facture traiteur. Chaque partie s\'exporte en Excel ou PDF.'],
+    ['Tarifs', 'Chaque repas est valorisé au tarif du jour du repas, grâce à l\'historique des tarifs datés dans <a href="#tarifs">Tarifs</a>. Un nouveau tarif s\'ajoute avec sa date d\'effet : les périodes passées ne changent pas.'],
+    ['Facture du traiteur', 'Toutes les 4 semaines, dans Rapports › Facture traiteur, saisissez le nombre de repas et les montants facturés : l\'écart avec les tickets s\'affiche aussitôt, avec le détail par semaine et par jour.'],
+    ['Données déposées par Claude', 'Quand Claude prépare des données (menus, listes…), un bandeau propose de les valider. Les ajouts sont cochés, les remplacements décochés ; chaque dépôt peut être annulé depuis l\'historique.'],
+    ['Sauvegarde', 'Dans Tarifs › Sauvegarde, exportez régulièrement un fichier de sauvegarde. À l\'import, l\'application compte les éléments nouveaux, identiques et différents, et vous laisse choisir avant toute modification.'],
+    ['Rôles et confidentialité', 'Administrateur : tout, y compris tarifs, utilisateurs et sauvegardes. Saisie : commandes, menus, personnel, suppléments. Lecture seule : tableaux de bord et totaux par groupe et par entité, sans les consommations nominatives.'],
+    ['Téléphone et sécurité', 'Sur téléphone, la barre du bas donne accès aux écrans principaux ; les tableaux défilent avec la première colonne fixe. Sur un poste partagé, réglez le verrouillage automatique dans Tarifs › Réglages de cet appareil.']
+  ];
+  return '<div class="view-header"><div><h1>Guide d\'utilisation</h1><p class="view-sub">L\'essentiel pour utiliser Cantine OMA</p></div></div>'+
+    sec.map(function(x, i){ return '<details class="card"'+(i<2?' open':'')+'><summary style="cursor:pointer;font-weight:700">'+x[0]+'</summary><p style="margin:10px 0 0;line-height:1.55">'+x[1]+'</p></details>'; }).join('');
+}
+
 /* ============================== render: rapports ============================== */
 function renderRapportsConso(){
   var cycles = getCycles();
@@ -1542,31 +1939,17 @@ function renderRapportsConso(){
   if(!weeks.length){
     return '<div class="view-header"><div><h1>Rapports</h1></div></div><div class="empty-state">Aucune donnée disponible pour l\'instant.</div>';
   }
-  if(!ui.rapportsPeriod) ui.rapportsPeriod = cycles.length ? cycles[cycles.length-1].id : 'all';
-
-  var periodOptions = cycles.map(function(c){return {id:c.id,label:c.label};});
-  periodOptions.push({id:'all', label:'Toutes les semaines'});
-  if(weeks.length) periodOptions.push({id:'last', label:'Dernière semaine ('+weeks[weeks.length-1].label+')'});
-
-  var weekIds;
-  var periodLabel;
-  if(ui.rapportsPeriod==='all'){ weekIds = weeks.map(function(w){return w.id;}); periodLabel='Toutes les semaines'; }
-  else if(ui.rapportsPeriod==='last'){ weekIds=[weeks[weeks.length-1].id]; periodLabel=weeks[weeks.length-1].label; }
-  else {
-    var cyc = cycles.filter(function(c){return c.id===ui.rapportsPeriod;})[0] || cycles[cycles.length-1];
-    weekIds = cyc.weekIds; periodLabel = cyc.label;
-  }
+  var per = curPeriod(), weekIds = per.weekIds, periodLabel = per.label;
 
   var groupFilter = ui.rapportsGroup==='Tous'?null:ui.rapportsGroup;
-  var cons = computeConsolidation(weekIds, groupFilter);
-  var cost = ticketCost(cons.totTickets);
+  var cons = anonymizeCons(computeConsolidation(weekIds, groupFilter));
+  var cost = cons.cost;
   var suppl = supplementsInWeeks(weekIds);
   var supplTotal = suppl.reduce(function(s,x){return s+supplementMontant(x);},0);
 
   var html = '';
 
   html += '<div class="card"><div class="form-row">'+
-    '<div class="field"><label>Période</label><select data-action="rapports-period">'+periodOptions.map(function(o){return '<option value="'+o.id+'"'+(o.id===ui.rapportsPeriod?' selected':'')+'>'+esc(o.label)+'</option>';}).join('')+'</select></div>'+
     '<div class="field"><label>Groupe</label><select data-action="rapports-group"><option value="Tous"'+(ui.rapportsGroup==='Tous'?' selected':'')+'>Tous</option>'+
       allEmployeeGroups().map(function(g){return '<option value="'+esc(g)+'"'+(g===ui.rapportsGroup?' selected':'')+'>'+esc(g)+'</option>';}).join('')+'</select></div>'+
     '<div style="margin-left:auto;display:flex;gap:8px"><button class="btn" data-action="export-excel">⬇ Excel</button><button class="btn" data-action="export-pdf">⬇ PDF</button></div>'+
@@ -1579,10 +1962,10 @@ function renderRapportsConso(){
     '<div class="kpi-tile"><div class="kpi-label">Coût global (+ suppl.)</div><div class="kpi-value tabular">'+fmtCFA(cost.total+supplTotal)+'</div></div>'+
   '</div>';
 
-  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Détail par employé — '+esc(periodLabel)+'</h3><div class="table-wrap"><table data-ft="rap-detail"><thead><tr><th>Employé</th><th>Groupe</th><th>Entité</th><th>Menu 1</th><th>Menu 2</th><th>Total</th><th>Part employé</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
+  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">'+(nominatif()?'Détail par employé':'Détail par groupe (données nominatives réservées aux gestionnaires)')+' — '+esc(periodLabel)+'</h3><div class="table-wrap"><table data-ft="rap-detail"><thead><tr><th>Employé</th><th>Groupe</th><th>Entité</th><th>Menu 1</th><th>Menu 2</th><th>Total</th><th>Part employé</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
   if(!cons.rows.length){ html += '<tr><td colspan="9" class="empty-state">Aucun employé.</td></tr>'; }
   cons.rows.forEach(function(r){
-    var c = ticketCost(r.total);
+    var c = r.cost;
     html += '<tr><td>'+esc(r.nom)+'</td><td><span class="chip '+groupChipClass(r.groupe)+'">'+esc(r.groupe)+'</span></td><td>'+esc(r.entite)+'</td>'+
       '<td class="tabular">'+r.m1+'</td><td class="tabular">'+r.m2+'</td><td class="tabular" style="font-weight:700">'+r.total+'</td>'+
       '<td class="tabular">'+fmtCFA(c.partEmploye)+'</td><td class="tabular">'+fmtCFA(c.partEntreprise)+'</td><td class="tabular">'+fmtCFA(c.total)+'</td></tr>';
@@ -1610,7 +1993,7 @@ function renderRapportsConso(){
   else {
     html += '<div class="table-wrap"><table data-ft="rap-suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>';
     suppl.forEach(function(s){
-      html += '<tr'+(!s.categorie?' class="flag-row"':'')+'><td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(s.raw)+'</td><td>'+esc(s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé')+'</td><td class="tabular">'+fmtCFA(supplementMontant(s))+'</td></tr>';
+      html += '<tr'+(!s.categorie?' class="flag-row"':'')+'><td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(supplDesc(s))+'</td><td>'+esc(s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé')+'</td><td class="tabular">'+fmtCFA(supplementMontant(s))+'</td></tr>';
     });
     html += '<tr class="total-row"><td colspan="4">Total suppléments</td><td class="tabular">'+fmtCFA(supplTotal)+'</td></tr></tbody></table></div>';
   }
@@ -1630,10 +2013,77 @@ function renderRapports(){
   var head = '<div class="view-header"><div><h1>Rapports</h1><p class="view-sub">Consolidation des tickets, récapitulatif des commandes de la semaine et plats les plus choisis</p></div></div>';
   if(!getSortedWeeks().length) return head+'<div class="empty-state">Aucune donnée disponible pour l\'instant.</div>';
   var sec = ui.rapportsSection || 'conso';
-  var tabs = [['conso','Consolidation'],['recap','Récap hebdomadaire'],['plats','Plats']];
+  var tabs = [['conso','Consolidation'],['recap','Récap hebdomadaire'],['plats','Plats'],['facture','Facture traiteur']];
   var seg = '<div class="seg">'+tabs.map(function(t){ return '<button type="button" data-action="rapports-section" data-section="'+t[0]+'" class="'+(t[0]===sec?'active':'')+'">'+t[1]+'</button>'; }).join('')+'</div>';
-  var body = sec==='recap' ? renderRecap() : sec==='plats' ? renderPlats(true) : renderRapportsConso();
-  return head+seg+body;
+  var body = sec==='recap' ? renderRecap() : sec==='plats' ? renderPlats(true) : sec==='facture' ? renderFacture() : renderRapportsConso();
+  return head+seg+(sec==='recap' ? '' : renderPeriodBar())+body;
+}
+
+
+/* ============================== rapprochement facture du traiteur ============================== */
+function renderFacture(){
+  var per = curPeriod(), key = per.file;
+  var cons = computeConsolidation(per.weekIds, null, true);
+  var suppl = supplementsInWeeks(per.weekIds);
+  var supplTotal = suppl.reduce(function(s,x){ return s+supplementMontant(x); },0);
+  var supplQte = suppl.reduce(function(s,x){ return s+(x.quantite||1); },0);
+  var f = (state.factures && state.factures.liste && state.factures.liste[key]) || {};
+  var html = '';
+  if(per.id==='all' || per.id.indexOf('w:')===0) html += '<div class="banner">Le traiteur facture par cycle de 4 semaines : choisissez de préférence un cycle dans la période ci-dessus.</div>';
+  html += '<form data-action="save-facture" data-key="'+esc(key)+'"><div class="card"><h3 class="section-title">Facture du traiteur — '+esc(per.label)+'</h3>'+
+    '<div class="form-row">'+
+      '<div class="field"><label>N° de facture</label><input type="text" name="numero" value="'+esc(f.numero||'')+'" style="width:140px"></div>'+
+      '<div class="field"><label>Date</label><input type="date" name="date" value="'+esc(f.date||'')+'"></div>'+
+      '<div class="field"><label>Repas facturés</label><input type="number" name="repas" min="0" value="'+(f.repas!=null?f.repas:'')+'" style="width:110px"></div>'+
+      '<div class="field"><label>Montant repas (F CFA)</label><input type="number" name="montantRepas" min="0" value="'+(f.montantRepas!=null?f.montantRepas:'')+'" style="width:140px"></div>'+
+      '<div class="field"><label>Montant suppléments (F CFA)</label><input type="number" name="montantSuppl" min="0" value="'+(f.montantSuppl!=null?f.montantSuppl:'')+'" style="width:140px"></div>'+
+      '<div class="field" style="min-width:220px;flex:1"><label>Commentaire</label><input type="text" name="commentaire" value="'+esc(f.commentaire||'')+'"></div>'+
+      '<button class="btn btn-accent" type="submit" style="align-self:flex-end">Enregistrer</button>'+
+    '</div></div></form>';
+
+  function ecartCell(app, fac, money){
+    if(fac==null || fac==='') return '<td class="note">à saisir</td>';
+    var d = fac - app, ok = d===0;
+    var txt = (d>0?'+':'')+(money?fmtCFA(d):fmtNum(d));
+    return '<td class="tabular" style="font-weight:700;color:'+(ok?'var(--good,#15803d)':'var(--bad)')+'">'+(ok?'✓ 0':txt)+'</td>';
+  }
+  var factTotal = (f.montantRepas!=null || f.montantSuppl!=null) ? (+f.montantRepas||0)+(+f.montantSuppl||0) : null;
+  html += '<div class="card"><h3 class="section-title">Rapprochement</h3><div class="table-wrap"><table><thead><tr><th></th><th>Selon les tickets (application)</th><th>Selon la facture</th><th>Écart (facture − tickets)</th></tr></thead><tbody>'+
+    '<tr><td>Nombre de repas</td><td class="tabular">'+fmtNum(cons.totTickets)+'</td><td class="tabular">'+(f.repas!=null&&f.repas!==''?fmtNum(f.repas):'—')+'</td>'+ecartCell(cons.totTickets, f.repas, false)+'</tr>'+
+    '<tr><td>Montant des repas</td><td class="tabular">'+fmtCFA(cons.cost.total)+'</td><td class="tabular">'+(f.montantRepas!=null&&f.montantRepas!==''?fmtCFA(f.montantRepas):'—')+'</td>'+ecartCell(cons.cost.total, f.montantRepas, true)+'</tr>'+
+    '<tr><td>Suppléments ('+supplQte+')</td><td class="tabular">'+fmtCFA(supplTotal)+'</td><td class="tabular">'+(f.montantSuppl!=null&&f.montantSuppl!==''?fmtCFA(f.montantSuppl):'—')+'</td>'+ecartCell(supplTotal, f.montantSuppl, true)+'</tr>'+
+    '<tr class="total-row"><td>TOTAL</td><td class="tabular">'+fmtCFA(cons.cost.total+supplTotal)+'</td><td class="tabular">'+(factTotal!=null?fmtCFA(factTotal):'—')+'</td>'+ecartCell(cons.cost.total+supplTotal, factTotal, true)+'</tr>'+
+    '</tbody></table></div>'+
+    '<p class="note" style="margin-top:8px">Un écart positif signifie que le traiteur facture plus que les tickets enregistrés. Répartition : part employés '+fmtCFA(cons.cost.partEmploye)+' · part entreprise '+fmtCFA(cons.cost.partEntreprise)+'.</p></div>';
+
+  /* détail par semaine et par jour, pour pointer la facture ligne à ligne */
+  var rows = per.weekIds.map(function(wid){
+    var w = state.weeks[wid], cnt = {};
+    DAYS.forEach(function(d){ cnt[d]=0; });
+    Object.keys(state.orders).forEach(function(k){
+      var o = state.orders[k]; if(o.week!==wid) return;
+      DAYS.forEach(function(d){ if((o[d]==='menu1'||o[d]==='menu2') && inRange(per.weekIds, wid, d)) cnt[d]++; });
+    });
+    var tot = DAYS.reduce(function(s,d){ return s+cnt[d]; },0);
+    return '<tr><td>'+esc(w.label)+'</td>'+DAYS.map(function(d){ return '<td class="tabular">'+(cnt[d]||'')+'</td>'; }).join('')+'<td class="tabular" style="font-weight:700">'+tot+'</td></tr>';
+  }).join('');
+  html += '<div class="card"><h3 class="section-title">Tickets par semaine et par jour</h3><div class="table-wrap"><table data-ft="fact-sem"><thead><tr><th>Semaine</th>'+DAYS.map(function(d){ return '<th>'+DAY_LABELS[d].slice(0,3)+'.</th>'; }).join('')+'<th>Total</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+
+  var keys = Object.keys((state.factures&&state.factures.liste)||{}).sort().reverse();
+  if(keys.length){
+    html += '<div class="card"><h3 class="section-title">Factures enregistrées</h3><div class="table-wrap"><table><thead><tr><th>Période</th><th>N°</th><th>Date</th><th>Repas</th><th>Montant total</th><th>Commentaire</th></tr></thead><tbody>'+
+      keys.map(function(k){ var x = state.factures.liste[k];
+        return '<tr><td>'+esc(x.periode||k)+'</td><td>'+esc(x.numero||'')+'</td><td>'+esc(x.date?fmtDateLong(x.date):'')+'</td><td class="tabular">'+(x.repas!=null?fmtNum(x.repas):'')+'</td><td class="tabular">'+fmtCFA((+x.montantRepas||0)+(+x.montantSuppl||0))+'</td><td>'+esc(x.commentaire||'')+'</td></tr>'; }).join('')+
+      '</tbody></table></div></div>';
+  }
+  return html;
+}
+async function saveFacture(key, data){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var liste = Object.assign({}, JSON.parse(JSON.stringify((state.factures&&state.factures.liste)||{})));
+  liste[key] = data;
+  try{ await db.doc('config/factures').set({liste:liste}); toast('Facture enregistrée.'); }
+  catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 
 /* ============================== récap hebdomadaire des commandes ============================== */
@@ -1675,6 +2125,7 @@ function currentRecapWeek(){
   return ui.recapWeek;
 }
 function renderRecap(){
+  if(!nominatif()) return '<div class="card"><p class="note">Le récapitulatif hebdomadaire est nominatif : il est réservé aux gestionnaires. Les totaux sont disponibles dans Consolidation.</p></div>';
   var weeks = getSortedWeeks().slice().reverse();
   var wid = currentRecapWeek();
   var R = recapData(wid);
@@ -1816,30 +2267,23 @@ async function exportRecapPDF(){
 
 /* ============================== export: excel / pdf ============================== */
 function currentRapportsSelection(){
-  var cycles = getCycles(), weeks = getSortedWeeks();
-  var weekIds, label;
-  if(ui.rapportsPeriod==='all'){ weekIds = weeks.map(function(w){return w.id;}); label='Toutes_les_semaines'; }
-  else if(ui.rapportsPeriod==='last'){ weekIds=[weeks[weeks.length-1].id]; label=weeks[weeks.length-1].id; }
-  else {
-    var cyc = cycles.filter(function(c){return c.id===ui.rapportsPeriod;})[0] || cycles[cycles.length-1];
-    weekIds = cyc.weekIds; label='Cycle'+cyc.index;
-  }
-  return {weekIds:weekIds, label:label, groupFilter: ui.rapportsGroup==='Tous'?null:ui.rapportsGroup};
+  var per = curPeriod();
+  return {weekIds:per.weekIds, label:per.file, periodLabel:per.label, groupFilter: ui.rapportsGroup==='Tous'?null:ui.rapportsGroup};
 }
 async function exportExcel(){
   var sel = currentRapportsSelection();
-  var cons = computeConsolidation(sel.weekIds, sel.groupFilter);
-  var cost = ticketCost(cons.totTickets);
+  var cons = anonymizeCons(computeConsolidation(sel.weekIds, sel.groupFilter));
+  var cost = cons.cost;
   var suppl = supplementsInWeeks(sel.weekIds);
   var supplTotal = suppl.reduce(function(s,x){return s+supplementMontant(x);},0);
 
   var aoa = [];
   aoa.push(['Cantine OMA — Rapport de consolidation']);
-  aoa.push(['Groupe', sel.groupFilter||'Tous', '', 'Généré le', new Date().toLocaleDateString('fr-FR')]);
+  aoa.push(['Période', sel.periodLabel, '', 'Groupe', sel.groupFilter||'Tous', '', 'Généré le', new Date().toLocaleDateString('fr-FR')]);
   aoa.push([]);
   aoa.push(['Employé','Groupe','Entité','Menu 1','Menu 2','Total tickets','Part employé (F CFA)','Part entreprise (F CFA)','Coût total (F CFA)']);
   cons.rows.forEach(function(r){
-    var c = ticketCost(r.total);
+    var c = r.cost;
     aoa.push([r.nom, r.groupe, r.entite, r.m1, r.m2, r.total, c.partEmploye, c.partEntreprise, c.total]);
   });
   aoa.push(['TOTAL','','', cons.totM1, cons.totM2, cons.totTickets, cost.partEmploye, cost.partEntreprise, cost.total]);
@@ -1857,13 +2301,14 @@ async function exportExcel(){
   XLSX.utils.book_append_sheet(wb, wsE, 'Par entité');
 
   var aoa2 = [['Semaine','Jour','Description','Catégorie','Quantité','Montant (F CFA)']];
-  suppl.forEach(function(s){ aoa2.push([weekLabelShort(s.week), s.day, s.raw, s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', s.quantite||1, supplementMontant(s)]); });
+  suppl.forEach(function(s){ aoa2.push([weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', s.quantite||1, supplementMontant(s)]); });
   aoa2.push(['','','','','TOTAL', supplTotal]);
   var ws2 = XLSX.utils.aoa_to_sheet(aoa2);
   ws2['!cols']=[{wch:10},{wch:11},{wch:42},{wch:16},{wch:9},{wch:14}];
   XLSX.utils.book_append_sheet(wb, ws2, 'Suppléments');
 
   var pl = computePlats(sel.weekIds, sel.groupFilter);
+  if(!nominatif()) pl.rows = [];
   var aoaP = [['Rang','Plat','Menu 1','Menu 2','Total tickets','Nb personnes']];
   pl.list.forEach(function(D,i){ aoaP.push([i+1, D.nom, D.m1, D.m2, D.total, D.nbPersons]); });
   aoaP.push([]); aoaP.push(['','Tickets reliés à un plat', '', '', pl.totKnown+' / '+pl.totTickets]);
@@ -1890,8 +2335,8 @@ async function exportExcel(){
 }
 async function exportPDF(){
   var sel = currentRapportsSelection();
-  var cons = computeConsolidation(sel.weekIds, sel.groupFilter);
-  var cost = ticketCost(cons.totTickets);
+  var cons = anonymizeCons(computeConsolidation(sel.weekIds, sel.groupFilter));
+  var cost = cons.cost;
   var suppl = supplementsInWeeks(sel.weekIds);
   var supplTotal = suppl.reduce(function(s,x){return s+supplementMontant(x);},0);
 
@@ -1900,10 +2345,10 @@ async function exportPDF(){
   doc.setFont('helvetica','bold'); doc.setFontSize(16);
   doc.text('Cantine OMA — Rapport de consolidation', 40, 46);
   doc.setFont('helvetica','normal'); doc.setFontSize(10);
-  doc.text('Groupe : '+(sel.groupFilter||'Tous')+'    Généré le '+new Date().toLocaleDateString('fr-FR'), 40, 64);
+  doc.text('Période : '+sel.periodLabel+'    Groupe : '+(sel.groupFilter||'Tous')+'    Généré le '+new Date().toLocaleDateString('fr-FR'), 40, 64);
 
   var body = cons.rows.map(function(r){
-    var c = ticketCost(r.total);
+    var c = r.cost;
     return [r.nom, r.groupe, r.entite, String(r.m1), String(r.m2), String(r.total), fmtCFA(c.partEmploye), fmtCFA(c.partEntreprise), fmtCFA(c.total)];
   });
   body.push(['TOTAL','','', String(cons.totM1), String(cons.totM2), String(cons.totTickets), fmtCFA(cost.partEmploye), fmtCFA(cost.partEntreprise), fmtCFA(cost.total)]);
@@ -1927,7 +2372,7 @@ async function exportPDF(){
   doc.text('Suppléments', 40, y); y+=10;
   if(suppl.length){
     doc.autoTable({ startY:y+6, head:[['Semaine','Jour','Description','Catégorie','Qté','Montant']],
-      body: suppl.map(function(s){ return [weekLabelShort(s.week), s.day, s.raw, s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', String(s.quantite||1), fmtCFA(supplementMontant(s))]; }),
+      body: suppl.map(function(s){ return [weekLabelShort(s.week), s.day, supplDesc(s), s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé', String(s.quantite||1), fmtCFA(supplementMontant(s))]; }),
       styles:{font:'helvetica', fontSize:8, cellPadding:4}, headStyles:{fillColor:[14,110,102]} });
     y = doc.lastAutoTable.finalY + 18;
   } else {
@@ -1937,6 +2382,7 @@ async function exportPDF(){
   doc.setFont('helvetica','bold'); doc.setFontSize(12);
   doc.text('Coût global de la période : '+fmtCFA(cost.total+supplTotal), 40, y+6);
   var pl = computePlats(sel.weekIds, sel.groupFilter);
+  if(!nominatif()) pl.rows = [];
   if(pl.list.length){
     doc.autoTable({ startY:y+26, head:[['Rang','Plat les plus choisis','Menu 1','Menu 2','Total','Pers.']],
       body: pl.list.slice(0,15).map(function(D,i){ return [String(i+1), D.nom, String(D.m1), String(D.m2), String(D.total), String(D.nbPersons)]; }),
@@ -2180,10 +2626,11 @@ function hbarsHTML(list, max){
   }).join('');
 }
 function platsSelection(){
-  var per = resolvePeriod(ui.platsPeriod);
+  var per = curPeriod();
   var groupFilter = ui.platsGroup==='Tous' ? null : ui.platsGroup;
   var empIds = sortEmployeeIds(activeEmployeeIds({group:groupFilter, weekIds:per.weekIds}));
   var empId = (ui.platsEmp && empIds.indexOf(ui.platsEmp)!==-1) ? ui.platsEmp : '';
+  if(!nominatif()){ empId=''; var r0 = computePlats(per.weekIds, groupFilter, ''); r0.rows = []; return {per:per, groupFilter:groupFilter, empIds:[], empId:'', res:r0}; }
   return {per:per, groupFilter:groupFilter, empIds:empIds, empId:empId, res:computePlats(per.weekIds, groupFilter, empId)};
 }
 function renderPlats(embedded){
@@ -2192,11 +2639,10 @@ function renderPlats(embedded){
   var sel = platsSelection(), per = sel.per, res = sel.res, empId = sel.empId;
 
   html += '<div class="card"><div class="form-row">'+
-    '<div class="field"><label>Période</label><select data-action="plats-period">'+per.options.map(function(o){ return '<option value="'+o.id+'"'+(o.id===per.id?' selected':'')+'>'+esc(o.label)+'</option>'; }).join('')+'</select></div>'+
     '<div class="field"><label>Groupe</label><select data-action="plats-group"><option value="Tous">Tous</option>'+
       allEmployeeGroups().map(function(g){ return '<option value="'+esc(g)+'"'+(g===ui.platsGroup?' selected':'')+'>'+esc(g)+'</option>'; }).join('')+'</select></div>'+
-    '<div class="field"><label>Personne</label><select data-action="plats-emp-select"><option value="">Toutes les personnes</option>'+
-      sel.empIds.map(function(id){ return '<option value="'+id+'"'+(id===empId?' selected':'')+'>'+esc(state.employees[id].nom)+'</option>'; }).join('')+'</select></div>'+
+    (nominatif() ? '<div class="field"><label>Personne</label><select data-action="plats-emp-select"><option value="">Toutes les personnes</option>'+
+      sel.empIds.map(function(id){ return '<option value="'+id+'"'+(id===empId?' selected':'')+'>'+esc(state.employees[id].nom)+'</option>'; }).join('')+'</select></div>' : '')+
     '<div style="margin-left:auto;display:flex;gap:8px"><button class="btn" data-action="export-plats-excel">⬇ Excel</button><button class="btn" data-action="export-plats-pdf">⬇ PDF</button></div>'+
   '</div></div>';
 
@@ -2222,6 +2668,7 @@ function renderPlats(embedded){
     html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Plats les plus choisis — '+esc(per.label)+'</h3>'+legend+hbarsHTML(res.list.slice(0,12), maxTot)+
       (res.list.length>12 ? '<p class="note">… et '+(res.list.length-12)+' autre(s) plat(s) (tous dans l\'export Excel).</p>' : '')+'</div>';
 
+    if(!nominatif()) return html+'<p class="note" style="margin-top:10px">Le détail par personne est réservé aux gestionnaires.</p>';
     html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Plats favoris de chaque personne</h3>'+
       '<p class="note" style="margin-bottom:8px">Cliquez sur un nom pour voir son évolution dans le temps.</p>'+
       '<div class="table-wrap"><table data-ft="plats-pers"><thead><tr><th>Employé</th><th>Groupe</th><th>Tickets</th><th>Avec plat</th><th>% Menu 1</th><th>Plat n°1</th><th>Plat n°2</th><th>Plat n°3</th></tr></thead><tbody>';
@@ -2538,8 +2985,10 @@ function route(){
     return;
   }
   var hash = (location.hash||'#dashboard').slice(1);
-  var valid = ['dashboard','saisie','menus','plats','employes','supplements','tarifs','rapports','majdonnees'];
+  var valid = ['dashboard','saisie','menus','plats','employes','supplements','tarifs','rapports','majdonnees','alertes','guide'];
   var view = valid.indexOf(hash)!==-1 ? hash : 'dashboard';
+  if(view==='saisie' && !nominatif()) view = 'dashboard';
+  document.querySelectorAll('a[data-tab=saisie]').forEach(function(x){ x.hidden = !nominatif(); });
   if(view==='plats'){ ui.rapportsSection = 'plats'; view = 'rapports'; }
   highlightTab(view);
   var el = document.getElementById('view-content');
@@ -2556,9 +3005,13 @@ function route(){
   else if(view==='supplements') content = renderSupplementsView();
   else if(view==='tarifs') content = renderTarifsView();
   else if(view==='majdonnees') content = renderMajView();
+  else if(view==='alertes') content = renderAlertes();
+  else if(view==='guide') content = renderGuide();
   else content = renderRapports();
   el.innerHTML = banner+content;
   enhanceTables(el);
+  updateAlertBadge();
+  var fab = document.getElementById('quick-fab'); if(fab) fab.hidden = readOnly;
 }
 window.addEventListener('hashchange', route);
 
@@ -2636,10 +3089,17 @@ document.addEventListener('click', function(e){
       else if(kind==='di') c.distincts.splice(+t.dataset.i, 1);
       else c.groupesDistincts = [];
     });
+  } else if(action==='remove-tarif-date'){
+    var hh = ((state.tarifs||{}).historique||[]).filter(function(x){ return x.dateEffet!==t.dataset.date; });
+    saveTarifs({historique:hh}, 'Tarif retiré de l\'historique.');
+  } else if(action==='prefill-tarifs'){
+    saveTarifs({historique:[{dateEffet:'2000-01-01', menuPlein:1500, partEmploye:750},{dateEffet:'2026-10-05', menuPlein:1500, partEmploye:500}]}, 'Historique des tarifs enregistré.');
+  } else if(action==='goto-facture'){
+    ui.period = t.dataset.period; ui.rapportsSection = 'facture'; if(location.hash!=='#rapports') location.hash = '#rapports'; else scheduleRender();
   } else if(action==='menus-section'){
     ui.menusSection = t.dataset.section || 'saisie'; scheduleRender();
   } else if(action==='menu-goto'){
-    ui.menusWeek = t.dataset.week; ui.menusSection = 'saisie'; scheduleRender();
+    ui.menusWeek = t.dataset.week; ui.menusSection = 'saisie'; if(location.hash!=='#menus') location.hash = '#menus'; else scheduleRender();
   } else if(action==='menu-copy'){
     var srcSel = document.getElementById('menu-copy-src'), mform = document.getElementById('menu-form');
     if(srcSel && mform){
@@ -2666,11 +3126,13 @@ document.addEventListener('change', function(e){
   else if(action==='suppl-form-week'){ ui.supplFormWeek = t.value; scheduleRender(); }
   else if(action==='suppl-form-day'){ ui.supplFormDay = t.value; }
   else if(action==='suppl-article'){ var cid = supplCategoryFor(t.value); var cs = t.form && t.form.categorie; if(cid && cs && !cs.value) cs.value = cid; }
-  else if(action==='suppl-week-filter'){ ui.supplWeek = t.value; scheduleRender(); }
   else if(action==='set-suppl-categorie'){ updateSupplement(t.dataset.id, {categorie:t.value||null}); }
   else if(action==='set-suppl-qte'){ updateSupplement(t.dataset.id, {quantite: Math.max(1, parseInt(t.value,10)||1)}); }
-  else if(action==='rapports-period'){ ui.rapportsPeriod = t.value; scheduleRender(); }
+  else if(action==='period'){ ui.period = t.value; scheduleRender(); }
+  else if(action==='period-from'){ ui.periodFrom = t.value; scheduleRender(); }
+  else if(action==='period-to'){ ui.periodTo = t.value; scheduleRender(); }
   else if(action==='rapports-group'){ ui.rapportsGroup = t.value; scheduleRender(); }
+  else if(action==='set-lock'){ try{ localStorage.setItem('cantine_lock_min', t.value); }catch(e){} window.dispatchEvent(new Event('cantine-lock-change')); toast(t.value==='0' ? 'Verrouillage automatique désactivé sur cet appareil.' : 'Verrouillage après '+t.value+' min d\'inactivité sur cet appareil.'); }
   else if(action==='import-backup'){ var bf = t.files && t.files[0]; t.value=''; if(bf) importBackup(bf); }
   else if(action==='set-role'){
     if(window.CANTINE_EMAIL && t.dataset.email===window.CANTINE_EMAIL && t.value!=='admin'){ toast('Vous ne pouvez pas retirer votre propre rôle administrateur.', 'bad'); scheduleRender(); }
@@ -2678,7 +3140,6 @@ document.addEventListener('change', function(e){
   }
   else if(action==='menus-week'){ ui.menusWeek = t.value; scheduleRender(); }
   else if(action==='recap-week'){ ui.recapWeek = t.value; scheduleRender(); }
-  else if(action==='plats-period'){ ui.platsPeriod = t.value; scheduleRender(); }
   else if(action==='plats-group'){ ui.platsGroup = t.value; scheduleRender(); }
   else if(action==='plats-emp-select'){ ui.platsEmp = t.value; scheduleRender(); }
 });
@@ -2744,6 +3205,16 @@ document.addEventListener('submit', function(e){
         setTimeout(function(){ var f=document.querySelector('form[data-action=add-supplement] input[name=personne]'); if(f) f.focus(); }, 50);
       });
     }
+  } else if(action==='save-facture'){
+    function numOrNull(v){ return v==='' ? null : (parseFloat(v)||0); }
+    saveFacture(form.dataset.key, {periode: curPeriod().label, numero:form.numero.value.trim(), date:form.date.value, repas:numOrNull(form.repas.value), montantRepas:numOrNull(form.montantRepas.value), montantSuppl:numOrNull(form.montantSuppl.value), commentaire:form.commentaire.value.trim()});
+  } else if(action==='add-tarif-date'){
+    var de = form.dateEffet.value, pl = parseFloat(form.plein.value)||0, pe = parseFloat(form.employe.value)||0;
+    if(de && pe<=pl){
+      var h = ((state.tarifs||{}).historique||[]).filter(function(x){ return x.dateEffet!==de; });
+      h.push({dateEffet:de, menuPlein:pl, partEmploye:pe});
+      saveTarifs({historique:h}, 'Tarif du '+fmtDateLong(de)+' enregistré.');
+    } else toast('Vérifiez la date et les montants (la part employé ne peut pas dépasser le prix plein).', 'bad');
   } else if(action==='save-tarifs'){
     var plein = parseFloat(document.getElementById('tarif-plein').value)||0;
     var employe = parseFloat(document.getElementById('tarif-employe').value)||0;
