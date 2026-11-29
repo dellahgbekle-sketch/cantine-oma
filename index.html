@@ -320,7 +320,7 @@ function toast(msg, kind){
 
 /* ============================== state ============================== */
 var state = {
-  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, majDonnees:{appliques:{}}, majPaquets:null, groupes:{liste:DEFAULT_GROUPS.slice()},
+  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, platsCfg:{}, majDonnees:{appliques:{}}, majPaquets:null, groupes:{liste:DEFAULT_GROUPS.slice()},
   ready:{employees:false,weeks:false,orders:false,supplements:false,menus:false,tarifs:false,groupes:false},
 };
 var dbReady = false, readOnly = false;
@@ -508,9 +508,28 @@ function permanenceIds(weekId, day){
 
 /* Menus / plats : un document par semaine, menus/{weekId} = {week, jours:{lundi:{menu1,menu2},...}} */
 var MENU_KEYS = ['menu1','menu2'];
-function dishKey(name){
-  return String(name||'').replace(/œ/g,'oe').replace(/æ/g,'ae').normalize('NFKD').replace(/[̀-ͯ]/g,'')
+/* Règles d'orthographe des plats (config/plats) : mots équivalents et mots distincts.
+   Valeurs par défaut validées par Dellah le 29/11/2026. */
+var PLATS_DEFAUT = {equivalences:{ademe:'ademedessi'}, distincts:[['epokume','akume']], groupesDistincts:[], libelles:{ademe:'Adémè', ademedessi:'Adémèdessi', epokume:'Epokumé', akume:'Akumé'}};
+function motLib(w){ var l = Object.assign({}, PLATS_DEFAUT.libelles, (state.platsCfg||{}).libelles||{}); return l[w] || w; }
+function platsCfg(){
+  var c = state.platsCfg || {};
+  var eq = Object.assign({}, PLATS_DEFAUT.equivalences, c.equivalences||{});
+  var di = PLATS_DEFAUT.distincts.concat(c.distincts||[]);
+  return {equivalences:eq, distincts:di, groupesDistincts:c.groupesDistincts||[]};
+}
+function normWord(w){
+  return String(w||'').replace(/œ/g,'oe').replace(/æ/g,'ae').normalize('NFKD').replace(/[̀-ͯ]/g,'')
     .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+/* Clé d'un plat : sans accents ni majuscules, mots équivalents ramenés à un seul,
+   composantes séparées par « + » triées (« Adémè + Akumé » = « Akumé + Adémèdessi ») */
+function dishKey(name){
+  var eq = platsCfg().equivalences;
+  var parts = String(name||'').split('+').map(function(part){
+    return normWord(part).split(' ').filter(Boolean).map(function(w){ return eq[w] || w; }).join(' ');
+  }).filter(Boolean);
+  return parts.sort().join(' + ');
 }
 function dishFor(weekId, day, menu){
   var m = state.menus[weekId];
@@ -637,6 +656,7 @@ async function initCapabilities(){
   subscribeCollection('menus');
   subscribeDoc('config/tarifs','tarifs', {menuPlein:1500, partEmploye:500, supplementCategories:[]});
   subscribeDoc('config/groupes','groupes', {liste:DEFAULT_GROUPS.slice()});
+  subscribeDoc('config/plats','platsCfg', {});
   if(window.CANTINE_ROLE === 'admin' || !window.CANTINE_ROLE){
     subscribeDoc('config/majDonnees','majDonnees', {appliques:{}});
     fetchMajPaquets();
@@ -1914,6 +1934,20 @@ function lev(a,b){
   return prev[n];
 }
 /* Groupes de plats probablement identiques (fautes de frappe, accents, pluriels) */
+function dishesDistinct(a, b){
+  var cfg = platsCfg();
+  var wa = {}, wb = {};
+  a.replace(/\+/g,' ').split(' ').forEach(function(w){ if(w) wa[w]=1; });
+  b.replace(/\+/g,' ').split(' ').forEach(function(w){ if(w) wb[w]=1; });
+  for(var i=0;i<cfg.distincts.length;i++){
+    var x = normWord(cfg.distincts[i][0]), y = normWord(cfg.distincts[i][1]);
+    if((wa[x] && wb[y] && !wa[y] && !wb[x]) || (wa[y] && wb[x] && !wa[x] && !wb[y])) return true;
+  }
+  for(var j=0;j<cfg.groupesDistincts.length;j++){
+    var g = cfg.groupesDistincts[j]; if(g.indexOf(a)!==-1 && g.indexOf(b)!==-1) return true;
+  }
+  return false;
+}
 function dishVariantGroups(inv){
   var keys = Object.keys(inv), parent={};
   keys.forEach(function(k){ parent[k]=k; });
@@ -1923,6 +1957,7 @@ function dishVariantGroups(inv){
     var a=keys[i], b=keys[j];
     var short=Math.min(a.length,b.length), long=Math.max(a.length,b.length);
     if(short<3) continue;
+    if(dishesDistinct(a,b)) continue;
     var maxD = short<=5 ? 1 : short<=12 ? 2 : 3;
     var d = lev(a,b);
     var nospace = a.replace(/ /g,'')===b.replace(/ /g,'');
@@ -1952,11 +1987,25 @@ function renderMenusHarmo(){
           return '<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="radio" name="canon" value="'+esc(x.n)+'"'+(i===0?' checked':'')+'> '+esc(x.n)+' <span class="note">· '+x.c+' fois</span></label>';
         }).join('')+
         '<div class="form-row" style="margin-top:6px"><input type="text" name="autre" placeholder="…ou un autre nom à retenir" style="min-width:240px" list="dishlist-h">'+
-        '<button class="btn btn-accent btn-sm" type="submit">Unifier</button></div></form>';
+        '<button class="btn btn-accent btn-sm" type="submit">Unifier</button>'+
+        '<button class="btn btn-sm" type="button" data-action="dishes-distinct" data-keys="'+esc(g.join('|'))+'">Ce sont des plats différents</button></div></form>';
     });
   }
   html += '</div>';
 
+  var cfg = platsCfg(), eqk = Object.keys(cfg.equivalences).sort();
+  html += '<div class="card"><h3 class="section-title">Règles d\'orthographe</h3>'+
+    '<p class="note" style="margin-bottom:10px">Ces règles servent à compter ensemble les plats dans les rapports, quelle que soit l\'écriture. Elles s\'appliquent aussi aux prochaines saisies.</p>'+
+    '<div class="two-col"><div><div class="kpi-label">Mots équivalents (comptés comme un seul)</div><ul style="margin:8px 0 10px 18px">'+
+      eqk.map(function(w){ var d = PLATS_DEFAUT.equivalences[w]===cfg.equivalences[w] && !(state.platsCfg.equivalences||{})[w];
+        return '<li>'+esc(motLib(w))+' = <strong>'+esc(motLib(cfg.equivalences[w]))+'</strong>'+(d?'':' <button class="btn btn-sm" data-action="plats-rule-del" data-kind="eq" data-w="'+esc(w)+'">Retirer</button>')+'</li>'; }).join('')+
+    '</ul><form data-action="plats-rule-eq" class="form-row" style="gap:6px"><input name="a" placeholder="Mot (ex. Adémè)" style="width:150px" required><span>=</span><input name="b" placeholder="Mot retenu (ex. Adémèdessi)" style="width:190px" required><button class="btn btn-sm" type="submit">Ajouter</button></form></div>'+
+    '<div><div class="kpi-label">Mots différents (jamais regroupés)</div><ul style="margin:8px 0 10px 18px">'+
+      cfg.distincts.map(function(p, i){ var d = i < PLATS_DEFAUT.distincts.length;
+        return '<li>'+esc(motLib(p[0]))+' ≠ '+esc(motLib(p[1]))+(d?'':' <button class="btn btn-sm" data-action="plats-rule-del" data-kind="di" data-i="'+(i-PLATS_DEFAUT.distincts.length)+'">Retirer</button>')+'</li>'; }).join('')+
+    '</ul><form data-action="plats-rule-di" class="form-row" style="gap:6px"><input name="a" placeholder="Mot (ex. Epokumé)" style="width:150px" required><span>≠</span><input name="b" placeholder="Mot (ex. Akumé)" style="width:150px" required><button class="btn btn-sm" type="submit">Ajouter</button></form></div></div>'+
+    (cfg.groupesDistincts.length ? '<p class="note" style="margin-top:10px">'+cfg.groupesDistincts.length+' groupe(s) marqué(s) « plats différents ». <button class="btn btn-sm" data-action="plats-rule-del" data-kind="gd">Tout réafficher</button></p>' : '')+
+  '</div>';
   html += '<datalist id="dishlist-h">'+keys.map(function(k){ return '<option value="'+esc(inv[k].label)+'"></option>'; }).join('')+'</datalist>';
   html += '<div class="card"><h3 class="section-title">Tous les plats</h3>'+
     '<p class="note" style="margin-bottom:8px">Saisissez un nouveau nom pour renommer un plat. Si ce nom existe déjà, les deux plats sont fusionnés.</p>'+
@@ -1968,6 +2017,13 @@ function renderMenusHarmo(){
         '<td><form data-action="rename-dish" data-key="'+esc(k)+'" class="form-row" style="gap:6px"><input type="text" name="to" list="dishlist-h" placeholder="Nouveau nom" style="min-width:200px"><button class="btn btn-sm" type="submit">Appliquer</button></form></td></tr>';
     }).join('')+'</tbody></table></div></div>';
   return html;
+}
+async function savePlatsCfg(patch){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var c = Object.assign({equivalences:{}, distincts:[], groupesDistincts:[], libelles:{}}, JSON.parse(JSON.stringify(state.platsCfg||{})));
+  patch(c);
+  try{ await db.doc('config/plats').set(c); toast('Règle enregistrée.'); }
+  catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 /* Réécrit tous les menus : les plats dont la clé est dans keys deviennent « to » */
 async function rewriteDishes(keys, to){
@@ -2488,6 +2544,16 @@ document.addEventListener('click', function(e){
     majUndo(t.dataset.id);
   } else if(action==='maj-reopen'){
     majForget(t.dataset.id);
+  } else if(action==='dishes-distinct'){
+    var gk = (t.dataset.keys||'').split('|').filter(Boolean);
+    savePlatsCfg(function(c){ c.groupesDistincts.push(gk); });
+  } else if(action==='plats-rule-del'){
+    var kind = t.dataset.kind;
+    savePlatsCfg(function(c){
+      if(kind==='eq') delete c.equivalences[t.dataset.w];
+      else if(kind==='di') c.distincts.splice(+t.dataset.i, 1);
+      else c.groupesDistincts = [];
+    });
   } else if(action==='menus-section'){
     ui.menusSection = t.dataset.section || 'saisie'; scheduleRender();
   } else if(action==='menu-goto'){
@@ -2561,6 +2627,14 @@ document.addEventListener('submit', function(e){
     if(nom){ addEmployee(nom, groupe, entite, form.dateEntree.value).then(function(ok){ if(ok) form.reset(); }); }
   } else if(action==='bulk-add-employees'){
     if(form.liste.value.trim()){ bulkAddEmployees(form.liste.value, form.groupe.value, form.entite.value, form.dateEntree.value).then(function(){ form.liste.value=''; }); }
+  } else if(action==='plats-rule-eq'){
+    var wa = normWord(form.a.value), wb = normWord(form.b.value);
+    if(wa && wb && wa!==wb && wa.indexOf(' ')===-1 && wb.indexOf(' ')===-1){ savePlatsCfg(function(c){ c.equivalences[wa] = wb; c.libelles[wa]=form.a.value.trim(); c.libelles[wb]=form.b.value.trim(); }).then(function(){ form.reset(); }); }
+    else toast('Indiquez deux mots simples et différents.', 'bad');
+  } else if(action==='plats-rule-di'){
+    var da = normWord(form.a.value), db2 = normWord(form.b.value);
+    if(da && db2 && da!==db2){ savePlatsCfg(function(c){ c.distincts.push([da, db2]); c.libelles[da]=form.a.value.trim(); c.libelles[db2]=form.b.value.trim(); }).then(function(){ form.reset(); }); }
+    else toast('Indiquez deux mots différents.', 'bad');
   } else if(action==='unify-dishes'){
     var keysU = (form.dataset.keys||'').split('|').filter(Boolean);
     var canon = (form.autre.value||'').trim() || (form.querySelector('input[name=canon]:checked')||{}).value;
