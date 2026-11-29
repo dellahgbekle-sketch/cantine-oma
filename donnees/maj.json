@@ -44,6 +44,19 @@
      }
     }
    ]
+  },
+  {
+   "id": "2026-11-29-fusion-ADOYI",
+   "date": "2026-11-29",
+   "titre": "Fusion : ADOYI Bary → ADOYI Aboudoubari",
+   "description": "Même personne. Les commandes, suppléments et permanences de « ADOYI Bary » passent sur « ADOYI Aboudoubari » ; la fiche ADOYI Bary est désactivée (jamais supprimée). Cochez « Fusionner » pour valider.",
+   "ops": [
+    {
+     "col": "fusion",
+     "garder": "ADOYI Aboudoubari",
+     "doublon": "ADOYI Bary"
+    }
+   ]
   }
  ]
 }

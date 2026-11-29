@@ -480,6 +480,7 @@ function activeEmployeeIds(opts){
   } else wids = null;
   return Object.keys(state.employees).filter(function(id){
     var e = state.employees[id];
+    if(e.fusionneDans && !opts.includeMerged) return false;
     if(!opts.includeInactive){
       if(wids){ if(!empPresent(e, from, to) && !empHasOrders(id, wids)) return false; }
       else if(!empIsActiveNow(e)) return false;
@@ -685,7 +686,7 @@ function curPeriod(){
 function renderPeriodBar(extra){
   var per = curPeriod();
   return '<div class="card period-bar"><div class="form-row">'+
-    '<div class="field"><label>Période (commune à Rapports, Plats et Suppléments)</label><select data-action="period">'+
+    '<div class="field"><label>Période (commune à tous les écrans)</label><select data-action="period">'+
       per.options.map(function(o){ return '<option value="'+o.id+'"'+(o.id===per.id?' selected':'')+'>'+esc(o.label)+'</option>'; }).join('')+'</select></div>'+
     (per.id==='custom' ? '<div class="field"><label>Du</label><input type="date" data-action="period-from" value="'+esc(ui.periodFrom)+'"></div>'+
       '<div class="field"><label>Au</label><input type="date" data-action="period-to" value="'+esc(ui.periodTo)+'"></div>' : '')+
@@ -956,17 +957,25 @@ async function saveTarifs(data, msg){
 function barChartSVG(opts){
   var labels=opts.labels, seriesList=opts.series, width=opts.width||640, height=opts.height||230, stacked=!!opts.stacked;
   var valueFmt = opts.valueFmt || function(v){return fmtNum(Math.round(v));};
-  var padL=46, padR=14, padT=12, padB=30;
+  var labelFmt = opts.labelFmt || valueFmt;
+  var line = opts.type==='line', showValues = opts.showValues!==false;
+  var padL=46, padR=14, padT=showValues?22:12, padB=30;
   var plotW=width-padL-padR, plotH=height-padT-padB;
   var n=Math.max(1,labels.length);
   var groupW=plotW/n;
+  var txt = function(x,y,t,anchor,style){ return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(anchor||'middle')+'" style="font-family:Inter,sans-serif;'+(style||'fill:var(--fg);font-size:10.5px;font-weight:600')+'">'+esc(t)+'</text>'; };
+  /* en mode courbe empilée : une courbe par série + une courbe Total */
+  var lineSeries = seriesList;
+  if(line && stacked && seriesList.length>1){
+    lineSeries = seriesList.concat([{name:'Total', color:'var(--fg)', values:labels.map(function(_,i){ return seriesList.reduce(function(s,x){ return s+(x.values[i]||0); },0); })}]);
+  }
   var maxVal=1;
   labels.forEach(function(_,i){
-    if(stacked){
+    if(stacked && !line){
       var sum=0; seriesList.forEach(function(s){sum+=s.values[i]||0;});
       maxVal=Math.max(maxVal,sum);
     } else {
-      seriesList.forEach(function(s){ maxVal=Math.max(maxVal, s.values[i]||0); });
+      lineSeries.forEach(function(s){ maxVal=Math.max(maxVal, s.values[i]||0); });
     }
   });
   var niceMax=niceCeil(maxVal);
@@ -978,18 +987,34 @@ function barChartSVG(opts){
     svg += '<line x1="'+padL+'" y1="'+y+'" x2="'+(width-padR)+'" y2="'+y+'" style="stroke:var(--border)" stroke-width="1"/>';
     svg += '<text x="'+(padL-8)+'" y="'+(y+3)+'" text-anchor="end" style="fill:var(--fg-muted);font-size:10px;font-family:Inter,sans-serif">'+esc(valueFmt(v))+'</text>';
   }
+  var yOf = function(v){ return padT+plotH-(v/niceMax)*plotH; };
+  if(line){
+    lineSeries.forEach(function(ser, si){
+      var pts = labels.map(function(_,i){ return [padL+i*groupW+groupW/2, yOf(ser.values[i]||0)]; });
+      svg += '<polyline fill="none" stroke-width="2.2" style="stroke:'+ser.color+'" points="'+pts.map(function(p){ return p[0].toFixed(1)+','+p[1].toFixed(1); }).join(' ')+'"/>';
+      pts.forEach(function(p,i){
+        var v = ser.values[i]||0;
+        svg += '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.2" style="fill:'+ser.color+'"><title>'+esc(ser.name)+' · '+esc(labels[i])+': '+esc(labelFmt(v))+'</title></circle>';
+        if(showValues) svg += txt(p[0], p[1]-7-(si%2?0:0), labelFmt(v), 'middle', 'fill:'+ser.color+';font-size:10px;font-weight:700');
+      });
+    });
+    labels.forEach(function(lab,i){ svg += txt(padL+i*groupW+groupW/2, height-8, lab, 'middle', 'fill:var(--fg-muted);font-size:10.5px'); });
+    return svg+'</svg>';
+  }
   labels.forEach(function(lab,i){
     var gx=padL+i*groupW;
     if(stacked){
-      var yCursor=padT+plotH;
+      var yCursor=padT+plotH, sum=0;
+      var bw=groupW*0.6, bx=gx+(groupW-bw)/2;
       seriesList.forEach(function(ser){
-        var v=ser.values[i]||0;
+        var v=ser.values[i]||0; sum+=v;
         var barH=(v/niceMax)*plotH;
-        var bw=groupW*0.6, bx=gx+(groupW-bw)/2;
         var by=yCursor-barH;
-        if(barH>0.2) svg+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+barH.toFixed(1)+'" rx="2" style="fill:'+ser.color+'"><title>'+esc(ser.name)+' · '+esc(lab)+': '+esc(valueFmt(v))+'</title></rect>';
+        if(barH>0.2) svg+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+barH.toFixed(1)+'" rx="2" style="fill:'+ser.color+'"><title>'+esc(ser.name)+' · '+esc(lab)+': '+esc(labelFmt(v))+'</title></rect>';
+        if(showValues && barH>=14 && seriesList.length>1) svg += txt(bx+bw/2, by+barH/2+3.5, labelFmt(v), 'middle', 'fill:#fff;font-size:10px;font-weight:600');
         yCursor-=barH;
       });
+      if(showValues && sum>0) svg += txt(bx+bw/2, yCursor-5, labelFmt(sum));
     } else {
       var bw2=groupW*0.72/seriesList.length;
       seriesList.forEach(function(ser,si){
@@ -997,7 +1022,8 @@ function barChartSVG(opts){
         var barH=(v/niceMax)*plotH;
         var bx=gx+groupW*0.14+si*bw2;
         var by=padT+plotH-barH;
-        if(barH>0.2) svg+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+(bw2*0.86).toFixed(1)+'" height="'+barH.toFixed(1)+'" rx="2" style="fill:'+ser.color+'"><title>'+esc(ser.name)+' · '+esc(lab)+': '+esc(valueFmt(v))+'</title></rect>';
+        if(barH>0.2) svg+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+(bw2*0.86).toFixed(1)+'" height="'+barH.toFixed(1)+'" rx="2" style="fill:'+ser.color+'"><title>'+esc(ser.name)+' · '+esc(lab)+': '+esc(labelFmt(v))+'</title></rect>';
+        if(showValues && v>0) svg += txt(bx+bw2*0.43, by-5, labelFmt(v));
       });
     }
     svg+='<text x="'+(gx+groupW/2).toFixed(1)+'" y="'+(height-8)+'" text-anchor="middle" style="fill:var(--fg-muted);font-size:10.5px;font-family:Inter,sans-serif">'+esc(lab)+'</text>';
@@ -1026,6 +1052,29 @@ function renderNoDb(){
 }
 
 /* ============================== render: dashboard ============================== */
+/* Période précédente comparable : cycle précédent, semaine précédente, ou même nombre de jours juste avant */
+function previousPeriod(per){
+  var cycles = getCycles(), weeks = getSortedWeeks();
+  if(per.id && per.id.indexOf('cycle_')===0){
+    var i = cycles.map(function(c){ return c.id; }).indexOf(per.id);
+    return i>0 ? {weekIds:cycles[i-1].weekIds, label:'cycle précédent'} : null;
+  }
+  if(per.id && per.id.indexOf('w:')===0){
+    var j = weeks.map(function(w){ return w.id; }).indexOf(per.id.slice(2));
+    return j>0 ? {weekIds:[weeks[j-1].id], label:'semaine précédente'} : null;
+  }
+  if(per.range){
+    var f = new Date(per.range.from+'T00:00:00Z'), t = new Date(per.range.to+'T00:00:00Z');
+    var days = Math.round((t-f)/86400000)+1;
+    var pt = new Date(f); pt.setUTCDate(pt.getUTCDate()-1);
+    var pf = new Date(pt); pf.setUTCDate(pf.getUTCDate()-days+1);
+    var r = {from:isoDate(pf), to:isoDate(pt)};
+    var ids = weeks.filter(function(w){ return w.debut<=r.to && weekFin(w)>=r.from; }).map(function(w){ return w.id; });
+    ids.range = r;
+    return ids.length ? {weekIds:ids, label:days+' jours précédents'} : null;
+  }
+  return null;
+}
 function renderDashboard(){
   var cycles = getCycles();
   if(!cycles.length){
@@ -1033,79 +1082,82 @@ function renderDashboard(){
       '<div class="empty-state"><div class="big">🍽️</div><h3>Aucune donnée pour l\'instant</h3>'+
       '<p class="note">Créez une semaine dans l\'onglet <a href="#saisie">Saisie</a> puis enregistrez les commandes pour voir apparaître les indicateurs ici.</p></div>';
   }
-  var current = cycles[cycles.length-1];
-  var previous = cycles.length>1 ? cycles[cycles.length-2] : null;
-  var consCur = computeConsolidation(current.weekIds, null);
+  var per = curPeriod(), wids = per.weekIds;
+  var chartType = ui.chartType || 'bar';
+  var consCur = computeConsolidation(wids, null);
   var costCur = consCur.cost;
-  var supplCur = supplementsInWeeks(current.weekIds);
-  var supplCurTotal = supplCur.reduce(function(s,x){return s+supplementMontant(x);},0);
+  var supplCurTotal = supplementsInWeeks(wids).reduce(function(s,x){return s+supplementMontant(x);},0);
   var globalCur = costCur.total+supplCurTotal;
 
-  var consPrev=null, costPrev=null, globalPrev=null;
-  if(previous){
-    consPrev = computeConsolidation(previous.weekIds,null);
-    costPrev = consPrev.cost;
-    var supplPrev = supplementsInWeeks(previous.weekIds).reduce(function(s,x){return s+supplementMontant(x);},0);
-    globalPrev = costPrev.total+supplPrev;
+  var prev = previousPeriod(per), consPrev=null, globalPrev=null;
+  if(prev){
+    consPrev = computeConsolidation(prev.weekIds,null);
+    globalPrev = consPrev.cost.total + supplementsInWeeks(prev.weekIds).reduce(function(s,x){return s+supplementMontant(x);},0);
   }
   function delta(curV,prevV){
-    if(prevV==null) return '';
-    if(prevV===0) return '';
+    if(prevV==null || prevV===0) return '';
     var pct = ((curV-prevV)/prevV)*100;
     var cls = pct>1?'up':(pct<-1?'down':'flat');
     var arrow = pct>1?'▲':(pct<-1?'▼':'—');
-    return '<div class="kpi-delta '+cls+'">'+arrow+' '+(pct>=0?'+':'')+pct.toFixed(0)+'% vs cycle précédent</div>';
+    return '<div class="kpi-delta '+cls+'">'+arrow+' '+(pct>=0?'+':'')+pct.toFixed(0)+'% vs '+prev.label+'</div>';
   }
+  var kFmt = function(v){ return v>=1000 ? fmtNum(Math.round(v/100)/10)+' k' : fmtNum(Math.round(v)); };
 
-  var weeksAll = getSortedWeeks();
-  var recentWeeks = weeksAll.slice(-10);
-  var seriesM1=[], seriesM2=[];
-  recentWeeks.forEach(function(w){
-    var c = computeConsolidation([w.id], null);
-    seriesM1.push(c.totM1); seriesM2.push(c.totM2);
-  });
-  var weekChart = barChartSVG({
-    labels: recentWeeks.map(function(w){return 'S'+w.numero;}),
-    series:[{name:'Menu 1', color:'var(--menu1)', values:seriesM1},{name:'Menu 2', color:'var(--menu2)', values:seriesM2}],
-    stacked:true, height:220
-  });
+  /* tickets : par jour si une seule semaine, sinon par semaine */
+  var oneWeek = wids.length===1, labs=[], m1=[], m2=[];
+  if(oneWeek){
+    var w1 = state.weeks[wids[0]];
+    DAYS.forEach(function(d){
+      if(!inRange(wids, wids[0], d)) return;
+      var a=0, b2=0;
+      Object.keys(state.orders).forEach(function(k){ var o = state.orders[k]; if(o.week!==wids[0]) return; if(o[d]==='menu1') a++; else if(o[d]==='menu2') b2++; });
+      if(WEEKEND.indexOf(d)!==-1 && !a && !b2) return;
+      labs.push(DAY_LABELS[d].slice(0,3)+'. '+fmtDateShort(dayDate(w1,d)).split(' ')[0]); m1.push(a); m2.push(b2);
+    });
+  } else {
+    wids.forEach(function(wid){
+      var sub = [wid]; if(wids.range) sub.range = wids.range;
+      var c = computeConsolidation(sub, null);
+      labs.push('S'+state.weeks[wid].numero); m1.push(c.totM1); m2.push(c.totM2);
+    });
+  }
+  var weekChart = barChartSVG({ labels:labs, type:chartType, stacked:true, height:240,
+    series:[{name:'Menu 1', color:'var(--menu1)', values:m1},{name:'Menu 2', color:'var(--menu2)', values:m2}] });
 
   var cycleLabels=[], cycleCosts=[];
   cycles.forEach(function(cy){
     var c = computeConsolidation(cy.weekIds,null);
-    var cost = c.cost;
     var suppl = supplementsInWeeks(cy.weekIds).reduce(function(s,x){return s+supplementMontant(x);},0);
-    cycleLabels.push('C'+cy.index);
-    cycleCosts.push(cost.total+suppl);
+    cycleLabels.push('C'+cy.index+(cy.id===per.id?' ◆':''));
+    cycleCosts.push(c.cost.total+suppl);
   });
-  var cycleChart = barChartSVG({
-    labels:cycleLabels, series:[{name:'Coût total', color:'var(--accent)', values:cycleCosts}],
-    valueFmt:function(v){ return fmtNum(Math.round(v/1000))+'k'; }, height:220
-  });
+  var cycleChart = barChartSVG({ labels:cycleLabels, type:chartType, height:240,
+    series:[{name:'Coût total', color:'var(--accent)', values:cycleCosts}], valueFmt:kFmt, labelFmt:kFmt });
 
   var groups = allEmployeeGroups().filter(function(g){return g!=='Non classé';});
-  var groupVals = groups.map(function(g){ return computeConsolidation(current.weekIds,g).totTickets; });
-  var groupChart = barChartSVG({
-    labels:groups, series:[{name:'Tickets', color:'var(--accent)', values:groupVals}], height:180, width:420
-  });
+  var groupVals = groups.map(function(g){ return computeConsolidation(wids,g).totTickets; });
+  var groupChart = barChartSVG({ labels:groups, series:[{name:'Tickets', color:'var(--accent)', values:groupVals}], height:200, width:460 });
 
-  var flagged = Object.keys(state.supplements).map(function(id){return Object.assign({id:id},state.supplements[id]);}).filter(function(s){return !s.categorie;});
+  var pctEnt = costCur.total ? Math.round(100*costCur.partEntreprise/costCur.total) : 0;
+  var flagged = Object.keys(state.supplements).filter(function(id){ return !state.supplements[id].categorie; });
+  var toggle = '<div class="seg" style="margin:0">'+[['bar','Diagramme'],['line','Courbe']].map(function(x){ return '<button type="button" data-action="chart-type" data-type="'+x[0]+'" class="'+(chartType===x[0]?'active':'')+'">'+x[1]+'</button>'; }).join('')+'</div>';
 
   return ''+
-  '<div class="view-header"><div><h1>Tableau de bord</h1><p class="view-sub">'+esc(current.label)+' — cycle de facturation en cours</p></div>'+
+  '<div class="view-header"><div><h1>Tableau de bord</h1><p class="view-sub">'+esc(per.label)+(per.id===cycles[cycles.length-1].id?' — cycle de facturation en cours':'')+'</p></div>'+
     '<div class="form-row"><a class="btn btn-accent" href="#rapports">Voir le rapport détaillé →</a></div></div>'+
+  renderPeriodBar('<div class="field"><label>Graphiques</label>'+toggle+'</div>')+
   (flagged.length ? '<div class="banner">⚠ '+flagged.length+' supplément(s) sans catégorie tarifaire — <a href="#supplements">à corriger ici</a>.</div>' : '')+
   '<div class="grid grid-kpi">'+
-    '<div class="kpi-tile"><div class="kpi-label">Tickets (cycle)</div><div class="kpi-value tabular">'+fmtNum(consCur.totTickets)+'</div>'+(consPrev?delta(consCur.totTickets,consPrev.totTickets):'')+'</div>'+
-    '<div class="kpi-tile"><div class="kpi-label">Coût total (cycle)</div><div class="kpi-value tabular">'+fmtCFA(globalCur)+'</div>'+(globalPrev!=null?delta(globalCur,globalPrev):'')+'</div>'+
-    '<div class="kpi-tile"><div class="kpi-label">Part entreprise</div><div class="kpi-value tabular">'+fmtCFA(costCur.partEntreprise)+'</div><div class="note">'+((state.tarifs.menuPlein-state.tarifs.partEmploye)&&state.tarifs.menuPlein?Math.round(100*(state.tarifs.menuPlein-state.tarifs.partEmploye)/state.tarifs.menuPlein):0)+'% du prix plein pot</div></div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Tickets</div><div class="kpi-value tabular">'+fmtNum(consCur.totTickets)+'</div>'+(consPrev?delta(consCur.totTickets,consPrev.totTickets):'')+'<div class="note">Menu 1 : '+fmtNum(consCur.totM1)+' · Menu 2 : '+fmtNum(consCur.totM2)+'</div></div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Coût total</div><div class="kpi-value tabular">'+fmtCFA(globalCur)+'</div>'+(globalPrev!=null?delta(globalCur,globalPrev):'')+'</div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Part entreprise</div><div class="kpi-value tabular">'+fmtCFA(costCur.partEntreprise)+'</div><div class="note">'+pctEnt+'% du coût des repas</div></div>'+
     '<div class="kpi-tile"><div class="kpi-label">Part employés</div><div class="kpi-value tabular">'+fmtCFA(costCur.partEmploye)+'</div><div class="note">+ '+fmtCFA(supplCurTotal)+' de suppléments</div></div>'+
   '</div>'+
   '<div class="two-col" style="margin-top:14px">'+
-    '<div class="card"><h3 class="section-title">Tickets par semaine</h3>'+legendHTML([{color:'var(--menu1)',label:'Menu 1'},{color:'var(--menu2)',label:'Menu 2'}])+'<div class="chart-wrap">'+weekChart+'</div></div>'+
-    '<div class="card"><h3 class="section-title">Coût total par cycle (4 semaines)</h3><div class="chart-wrap">'+cycleChart+'</div></div>'+
+    '<div class="card"><h3 class="section-title">'+(oneWeek?'Tickets par jour':'Tickets par semaine')+'</h3>'+legendHTML([{color:'var(--menu1)',label:'Menu 1'},{color:'var(--menu2)',label:'Menu 2'}].concat(chartType==='line'?[{color:'var(--fg)',label:'Total'}]:[]))+'<div class="chart-wrap">'+weekChart+'</div></div>'+
+    '<div class="card"><h3 class="section-title">Coût total par cycle (4 semaines)</h3><p class="note" style="margin:-4px 0 6px">Repas + suppléments'+(per.id.indexOf('cycle_')===0?' · ◆ cycle sélectionné':'')+'</p><div class="chart-wrap">'+cycleChart+'</div></div>'+
   '</div>'+
-  '<div class="card" style="margin-top:14px"><h3 class="section-title">Répartition des tickets par groupe — '+esc(current.label)+'</h3><div class="chart-wrap">'+groupChart+'</div></div>';
+  '<div class="card" style="margin-top:14px"><h3 class="section-title">Répartition des tickets par groupe — '+esc(per.label)+'</h3><div class="chart-wrap">'+groupChart+'</div></div>';
 }
 
 /* ============================== render: saisie ============================== */
@@ -1225,7 +1277,7 @@ function renderSaisie(){
 /* ============================== render: employes ============================== */
 function renderEmployes(){
   var groups = ['Tous'].concat(allEmployeeGroups());
-  var all = Object.keys(state.employees);
+  var all = Object.keys(state.employees).filter(function(id){ return !state.employees[id].fusionneDans; });
   var nAct = all.filter(function(id){ return empIsActiveNow(state.employees[id]); }).length;
   var nExt = all.filter(function(id){ var e=state.employees[id]; return empIsActiveNow(e) && ENTITES.indexOf(e.groupe)===-1; }).length;
   var st = ui.employesStatus || 'actifs';
@@ -1271,6 +1323,14 @@ function renderEmployes(){
       '</div></form></details>'+
   '</div>';
 
+  var mopts = sortEmployeeIds(all).map(function(id){ return '<option value="'+id+'">'+esc(state.employees[id].nom)+(empIsActiveNow(state.employees[id])?'':' (inactif)')+'</option>'; }).join('');
+  html += '<details class="card"><summary style="cursor:pointer;font-weight:700">Fusionner deux fiches (doublon, nom écrit de deux façons)</summary>'+
+    '<form data-action="merge-employees" class="form-row" style="margin-top:10px">'+
+      '<div class="field"><label>Fiche à conserver</label><select name="keep" required><option value="">—</option>'+mopts+'</select></div>'+
+      '<div class="field"><label>Fiche en double (à fusionner)</label><select name="dup" required><option value="">—</option>'+mopts+'</select></div>'+
+      '<button class="btn btn-accent" type="submit" style="align-self:flex-end">Fusionner</button></form>'+
+    '<p class="note" style="margin-top:6px">Les commandes, suppléments et permanences de la fiche en double passent sur la fiche conservée. Si les deux fiches ont un repas le même jour, celui de la fiche conservée est gardé. La fiche en double est désactivée, jamais supprimée.</p></details>';
+
   html += '<div class="card"><div class="table-wrap"><table data-ft="employes"><thead><tr><th>Nom</th><th>Groupe</th><th>Entité</th><th>Entrée</th><th>Sortie</th><th>Statut</th></tr></thead><tbody>';
   if(!ids.length){ html += '<tr><td colspan="6" class="empty-state">Aucune personne ne correspond.</td></tr>'; }
   ids.forEach(function(id){
@@ -1298,6 +1358,7 @@ function nameKey(n){ return normWord(n).split(' ').filter(Boolean).sort().join('
 function findEmployeeByName(n){
   var k = nameKey(n); if(!k) return null;
   var ids = Object.keys(state.employees);
+  ids = ids.filter(function(id){ return !state.employees[id].fusionneDans; });
   for(var i=0;i<ids.length;i++){ if(nameKey(state.employees[ids[i]].nom)===k) return ids[i]; }
   /* nom partiel (« DA SILVA », « Bertin ») : accepté seulement s'il désigne une seule personne */
   var words = k.split(' ').filter(function(w){ return w.length>1; }); if(!words.length) return null;
@@ -1352,6 +1413,43 @@ async function linkOldSupplements(){
     }
     toast(n+' supplément(s) relié(s) au personnel. Le texte d\'origine est conservé.');
   }catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+
+
+/* ============================== fusion de deux fiches (doublons) ==============================
+   Les commandes, suppléments et permanences de la fiche en double passent sur la fiche retenue.
+   La fiche en double n'est pas supprimée : elle est désactivée et marquée « fusionnée dans ».
+   Renvoie l'état d'avant de chaque document modifié, pour pouvoir annuler. */
+async function mergeEmployees(keepId, dupId){
+  var keep = state.employees[keepId], dup = state.employees[dupId];
+  if(!keep || !dup || keepId===dupId) throw new Error('Fiches invalides');
+  var avant = {}, conflits = 0, moved = 0;
+  function snap(path, v){ if(!(path in avant)) avant[path] = v===undefined ? null : JSON.parse(JSON.stringify(v)); }
+  var keys = Object.keys(state.orders).filter(function(k){ return state.orders[k].employee===dupId; });
+  for(var i=0;i<keys.length;i++){
+    var o = state.orders[keys[i]], tid = o.week+'__'+keepId, t0 = state.orders[tid];
+    var merged = t0 ? JSON.parse(JSON.stringify(t0)) : {week:o.week, employee:keepId, lundi:'aucun',mardi:'aucun',mercredi:'aucun',jeudi:'aucun',vendredi:'aucun',samedi:'aucun',dimanche:'aucun'};
+    DAYS.forEach(function(d){
+      var v = o[d]; if(v!=='menu1' && v!=='menu2') return;
+      if(merged[d]==='menu1' || merged[d]==='menu2'){ if(merged[d]!==v) conflits++; return; }
+      merged[d] = v; moved++;
+    });
+    snap('orders/'+tid, t0); snap('orders/'+keys[i], o);
+    await db.doc('orders/'+tid).set(merged);
+    await db.doc('orders/'+keys[i]).delete();
+  }
+  var sids = Object.keys(state.supplements).filter(function(id){ return state.supplements[id].employee===dupId; });
+  for(var j=0;j<sids.length;j++){ snap('supplements/'+sids[j], state.supplements[sids[j]]); await db.doc('supplements/'+sids[j]).update({employee:keepId}); }
+  var wks = Object.keys(state.weeks);
+  for(var k=0;k<wks.length;k++){
+    var w = state.weeks[wks[k]], pm = w.permanence; if(!pm) continue;
+    var ch = false, np = {};
+    Object.keys(pm).forEach(function(d){ var l = (pm[d]||[]).map(function(x){ if(x===dupId){ ch=true; return keepId; } return x; }); np[d] = l.filter(function(x,ix){ return l.indexOf(x)===ix; }); });
+    if(ch){ snap('weeks/'+wks[k], w); await db.doc('weeks/'+wks[k]).update({permanence:np}); }
+  }
+  snap('employees/'+dupId, dup);
+  await db.doc('employees/'+dupId).update({actif:false, fusionneDans:keepId, dateSortie: dup.dateSortie || todayISO()});
+  return {avant:avant, conflits:conflits, moved:moved, commandes:keys.length, supplements:sids.length};
 }
 
 /* ============================== render: supplements ============================== */
@@ -1602,6 +1700,11 @@ function emptyVal(v){ return v===undefined || v===null || v===''; }
 function sameVal(a,b){ return JSON.stringify(a===undefined?null:a)===JSON.stringify(b===undefined?null:b); }
 /* Analyse d'une opération : champs ajoutés, remplacés, identiques */
 function majAnalyse(op){
+  if(op.col==='fusion'){
+    var k = findEmployeeByName(op.garder), d = findEmployeeByName(op.doublon);
+    if(!k || !d || k===d) return {fusion:true, same: !!(k && !d), invalid: !k};
+    return {fusion:true, keep:k, dup:d, adds:[], repl:[]};
+  }
   if(MAJ_COLS.indexOf(op.col)===-1) return {invalid:true};
   var cur = (state[op.col]||{})[op.id];
   var flat = flattenObj(op.data), adds=[], repl=[];
@@ -1646,7 +1749,12 @@ function renderMajView(){
     var nAdd=0, nRepl=0;
     var rows = (p.ops||[]).map(function(op, oi){
       var a = majAnalyse(op);
-      if(a.invalid || a.same) return '<tr><td>'+esc(majOpLabel(op))+'</td><td colspan="3" class="note">'+(a.invalid?'Ignoré (type non pris en charge)':'Déjà à jour')+'</td><td></td></tr>';
+      if(a.fusion && !a.invalid && !a.same){ nRepl++;
+        var nb = Object.keys(state.orders).filter(function(k){ return state.orders[k].employee===a.dup; }).length;
+        return '<tr style="background:color-mix(in srgb, var(--bad) 6%, transparent)"><td>Fusion de fiches</td><td>Personnel</td><td>'+esc(state.employees[a.dup].nom)+' <span class="note">('+nb+' semaine(s) de commandes)</span></td><td><strong>→ '+esc(state.employees[a.keep].nom)+'</strong></td>'+
+          '<td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="maj-cb maj-repl" data-op="'+oi+'" data-path="__fusion"> Fusionner</label></td></tr>';
+      }
+      if(a.invalid || a.same) return '<tr><td>'+esc(a.fusion?'Fusion · '+(op.doublon||''):majOpLabel(op))+'</td><td colspan="3" class="note">'+(a.fusion ? (a.same?'Déjà fusionné':'Fiche introuvable') : a.invalid?'Ignoré (type non pris en charge)':'Déjà à jour')+'</td><td></td></tr>';
       return a.adds.map(function(f){ nAdd++;
         return '<tr><td>'+esc(majOpLabel(op))+'</td><td>'+esc(majPathLabel(f.path))+'</td><td class="note">—</td><td><strong>'+esc(majValTxt(f.nv))+'</strong></td>'+
           '<td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="maj-cb" data-op="'+oi+'" data-path="'+esc(f.path)+'" checked> Ajout</label></td></tr>';
@@ -1693,6 +1801,12 @@ async function majApply(id){
   var avant = {}, nb = 0;
   try{
     for(var oi in sel){
+      if(p.ops[+oi].col==='fusion'){
+        var fa = majAnalyse(p.ops[+oi]); if(!fa.keep) continue;
+        var fr = await mergeEmployees(fa.keep, fa.dup); nb++;
+        Object.keys(fr.avant).forEach(function(path){ avant[path] = {doc: fr.avant[path]}; });
+        continue;
+      }
       var op = p.ops[+oi], cur = (state[op.col]||{})[op.id], patch = {}, flat = flattenObj(op.data), old = {};
       sel[oi].forEach(function(path){ setPath(patch, path, flat[path]); old[path] = cur ? (getPath(cur,path)===undefined?null:getPath(cur,path)) : null; nb++; });
       if(op.col==='menus' && !patch.week) patch.week = op.id;
@@ -1710,6 +1824,7 @@ async function majUndo(id){
     var keys = Object.keys(h.avant);
     for(var i=0;i<keys.length;i++){
       var k = keys[i], a = h.avant[k];
+      if('doc' in a){ if(a.doc===null) await db.doc(k).delete(); else await db.doc(k).set(a.doc); continue; }
       if(a.nouveau){ await db.doc(k).delete(); continue; }
       var patch = {}; Object.keys(a.champs).forEach(function(path){ setPath(patch, path, a.champs[path]); });
       await db.doc(k).set(patch, {merge:true});
@@ -3096,6 +3211,8 @@ document.addEventListener('click', function(e){
     saveTarifs({historique:[{dateEffet:'2000-01-01', menuPlein:1500, partEmploye:750},{dateEffet:'2026-10-05', menuPlein:1500, partEmploye:500}]}, 'Historique des tarifs enregistré.');
   } else if(action==='goto-facture'){
     ui.period = t.dataset.period; ui.rapportsSection = 'facture'; if(location.hash!=='#rapports') location.hash = '#rapports'; else scheduleRender();
+  } else if(action==='chart-type'){
+    ui.chartType = t.dataset.type; scheduleRender();
   } else if(action==='menus-section'){
     ui.menusSection = t.dataset.section || 'saisie'; scheduleRender();
   } else if(action==='menu-goto'){
@@ -3182,6 +3299,13 @@ document.addEventListener('submit', function(e){
     var da = normWord(form.a.value), db2 = normWord(form.b.value);
     if(da && db2 && da!==db2){ savePlatsCfg(function(c){ c.distincts.push([da, db2]); c.libelles[da]=form.a.value.trim(); c.libelles[db2]=form.b.value.trim(); }).then(function(){ form.reset(); }); }
     else toast('Indiquez deux mots différents.', 'bad');
+  } else if(action==='merge-employees'){
+    var kId = form.keep.value, dId = form.dup.value;
+    if(!kId || !dId || kId===dId){ toast('Choisissez deux fiches différentes.', 'bad'); }
+    else askDialog('Fusionner deux fiches', '<p>Conserver <strong>'+esc(state.employees[kId].nom)+'</strong> et y fusionner <strong>'+esc(state.employees[dId].nom)+'</strong> ?</p>', [{id:'cancel',label:'Annuler'},{id:'ok',label:'Fusionner',accent:true}]).then(function(ok){
+      if(!ok) return;
+      mergeEmployees(kId, dId).then(function(r){ toast('Fusion faite : '+r.commandes+' semaine(s) de commandes et '+r.supplements+' supplément(s) transférés'+(r.conflits?' · '+r.conflits+' jour(s) en double, repas de la fiche conservée gardé':'')+'.'); }, function(err){ toast(dbErrMsg(err), 'bad'); });
+    });
   } else if(action==='unify-dishes'){
     var keysU = (form.dataset.keys||'').split('|').filter(Boolean);
     var canon = (form.autre.value||'').trim() || (form.querySelector('input[name=canon]:checked')||{}).value;
