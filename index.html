@@ -564,7 +564,10 @@ function ticketCost(totTickets){
 }
 /* Catégories de suppléments : plusieurs lignes peuvent partager un identifiant (ex. Portion · Riz,
    Portion · Igname…). La clé unique d'une ligne est « Identifiant · Nom » dans ce cas. */
-var PORTIONS_DEFAUT = ['Riz','Igname','Ayimolou','Attiéké','Akpan','Azigokui','Akumé'];
+var LIGNES_TYPES = {
+  portion:{id:'Portion', libelle:'portion', noms:['Riz','Igname','Ayimolou','Attiéké','Akpan','Azigokui','Akumé'], prix:null},
+  dessert:{id:'Dessert', libelle:'dessert', noms:['Yaourt au chocolat','Yaourt à la fraise','Couscous au lait','Yaourt'], prix:500}
+};
 function supplCats(){ return (state.tarifs && state.tarifs.supplementCategories) || []; }
 function catKey(c){
   var n = supplCats().filter(function(x){ return x.id===c.id; }).length;
@@ -579,7 +582,7 @@ function supplementCategoryById(id, s){
   if(same.length>1 && s){
     var eq = platsCfg().equivalences, ne = function(x){ return normWord(x).split(' ').map(function(w){ return eq[w]||w; }).join(' '); };
     var a = ' '+ne(supplArticle(s))+' ';
-    var hit = same.filter(function(c){ return a.indexOf(' '+ne(c.nom)+' ')!==-1; })[0];
+    var hit = same.filter(function(c){ return a.indexOf(' '+ne(c.nom)+' ')!==-1; }).sort(function(x,y){ return y.nom.length-x.nom.length; })[0];
     if(hit) return hit;
   }
   return same[0];
@@ -1400,7 +1403,7 @@ function supplCategoryFor(article){
   if(exact) return catKey(exact);
   var best=null; Object.keys(cnt).forEach(function(c){ if(!best || cnt[c]>cnt[best]) best=c; });
   if(best){ var bc = supplementCategoryById(best, {raw:'', article:article}); return bc ? catKey(bc) : best; }
-  var hit = cats.filter(function(c){ var n = normWord(c.nom); return n && (k.indexOf(n)!==-1 || n.indexOf(k)!==-1); })[0];
+  var hit = cats.filter(function(c){ var n = normWord(c.nom); return n && (k.indexOf(n)!==-1 || n.indexOf(k)!==-1); }).sort(function(x,y){ return y.nom.length-x.nom.length; })[0];
   return hit ? catKey(hit) : null;
 }
 function knownArticles(){
@@ -1547,7 +1550,7 @@ function renderTarifsView(){
     '</div></div>'+
 
     '<div class="card"><div class="form-row" style="justify-content:space-between"><h3 class="section-title" style="margin:0">Catégories de suppléments</h3>'+
-      '<div class="form-row"><button type="button" class="btn btn-sm" data-action="add-portion-rows">+ Lignes de portion</button><button type="button" class="btn btn-sm" data-action="add-categorie-row">+ Catégorie</button></div></div>'+
+      '<div class="form-row"><button type="button" class="btn btn-sm" data-action="add-portion-rows" data-type="portion">+ Lignes de portion</button><button type="button" class="btn btn-sm" data-action="add-portion-rows" data-type="dessert">+ Lignes de dessert (500 F)</button><button type="button" class="btn btn-sm" data-action="add-categorie-row">+ Catégorie</button></div></div>'+
     '<p class="note" style="margin:6px 0 8px">Plusieurs lignes peuvent avoir le même identifiant (ex. <strong>Portion</strong>) : chaque nom affiché (Riz, Igname…) est alors un type distinct avec son prix. Pensez à cliquer sur « Enregistrer les tarifs ».</p>'+
     '<div id="categorie-rows" class="table-wrap"><table><thead><tr><th>Identifiant</th><th>Nom affiché</th><th>Prix</th><th></th></tr></thead><tbody id="categorie-tbody">'+
     t.supplementCategories.map(function(c,i){
@@ -3209,21 +3212,23 @@ document.addEventListener('click', function(e){
       '<td><button type="button" class="btn btn-sm btn-ghost btn-danger" data-action="remove-categorie-row">Suppr.</button></td>';
     tbody.appendChild(tr);
   } else if(action==='add-portion-rows'){
+    var LT = LIGNES_TYPES[t.dataset.type||'portion'], gid = normWord(LT.id);
     var tb = document.getElementById('categorie-tbody');
     var existing = [].map.call(tb.querySelectorAll('tr'), function(r){ return {tr:r, id:r.querySelector('.cat-id').value.trim(), nom:r.querySelector('.cat-nom').value.trim(), prix:r.querySelector('.cat-prix').value}; });
-    var generic = existing.filter(function(x){ return normWord(x.id)==='portion' && (normWord(x.nom)==='portion' || normWord(x.nom).indexOf('portion')===0); })[0];
-    var prixP = generic ? generic.prix : (existing.filter(function(x){ return normWord(x.id)==='portion'; })[0]||{prix:500}).prix;
-    var have = {}; existing.forEach(function(x){ if(normWord(x.id)==='portion') have[normWord(x.nom)] = 1; });
+    /* ligne générale à remplacer : même identifiant, nom générique (« Portion », « Dessert 500 »…) et même prix */
+    var generic = existing.filter(function(x){ return normWord(x.id)===gid && normWord(x.nom).indexOf(gid)===0 && (LT.prix==null || !x.prix || +x.prix===LT.prix); })[0];
+    var prixP = LT.prix!=null ? LT.prix : (generic ? generic.prix : ((existing.filter(function(x){ return normWord(x.id)===gid; })[0]||{prix:500}).prix));
+    var have = {}; existing.forEach(function(x){ if(normWord(x.id)===gid) have[normWord(x.nom)] = 1; });
     var added = 0;
-    PORTIONS_DEFAUT.forEach(function(nom){
+    LT.noms.forEach(function(nom){
       if(have[normWord(nom)]) return;
       var tr = document.createElement('tr'); tr.setAttribute('data-row','cat');
-      tr.innerHTML = '<td><input type="text" class="cat-id" value="Portion" style="width:110px"></td><td><input type="text" class="cat-nom" value="'+esc(nom)+'" style="width:220px"></td><td><input type="number" class="cat-prix" value="'+esc(prixP)+'" style="width:100px"></td><td><button type="button" class="btn btn-sm btn-ghost btn-danger" data-action="remove-categorie-row">Suppr.</button></td>';
+      tr.innerHTML = '<td><input type="text" class="cat-id" value="'+esc(LT.id)+'" style="width:110px"></td><td><input type="text" class="cat-nom" value="'+esc(nom)+'" style="width:220px"></td><td><input type="number" class="cat-prix" value="'+esc(prixP)+'" style="width:100px"></td><td><button type="button" class="btn btn-sm btn-ghost btn-danger" data-action="remove-categorie-row">Suppr.</button></td>';
       if(generic){ tb.insertBefore(tr, generic.tr); } else tb.appendChild(tr);
       added++;
     });
-    if(generic) generic.tr.remove();
-    toast(added ? added+' ligne(s) de portion ajoutée(s)'+(generic?' (la ligne « Portion » générale est remplacée)':'')+'. Cliquez sur « Enregistrer les tarifs ».' : 'Les lignes de portion existent déjà.');
+    if(generic && added) generic.tr.remove();
+    toast(added ? added+' ligne(s) de '+LT.libelle+' ajoutée(s)'+(generic?' (la ligne « '+generic.nom+' » générale est remplacée)':'')+'. Cliquez sur « Enregistrer les tarifs ».' : 'Les lignes de '+LT.libelle+' existent déjà.');
   } else if(action==='remove-categorie-row'){
     t.closest('tr').remove();
   } else if(action==='perm-remove'){
