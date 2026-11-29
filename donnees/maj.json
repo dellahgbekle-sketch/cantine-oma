@@ -1,0 +1,49 @@
+{
+ "paquets": [
+  {
+   "id": "2026-11-29-menu-S34",
+   "date": "2026-11-29",
+   "titre": "Menu de la semaine 34 (orthographe harmonisée)",
+   "description": "Vous avez déjà saisi ce menu : seules les différences d'orthographe apparaissent, en remplacement, décochées.",
+   "ops": [
+    {
+     "col": "menus",
+     "id": "W34_2026",
+     "data": {
+      "week": "W34_2026",
+      "jours": {
+       "lundi": {
+        "menu1": "Riz au gras au poulet",
+        "menu2": "Ablo + poisson"
+       },
+       "mardi": {
+        "menu1": "Akumé + Adémèdessi",
+        "menu2": "Attiêkê au poisson"
+       },
+       "mercredi": {
+        "menu1": "Riz blanc + friture + viande & œuf",
+        "menu2": "Akpan + poisson moyo"
+       },
+       "jeudi": {
+        "menu1": "Djékoumé + poulet",
+        "menu2": "Frites + saucisse sautée"
+       },
+       "vendredi": {
+        "menu1": "Ayimolou + viande + œuf + fromage",
+        "menu2": "Akumé + Gbomadéssi"
+       },
+       "samedi": {
+        "menu1": "Khom + poisson frit",
+        "menu2": "Koliko + macaroni + poulet"
+       },
+       "dimanche": {
+        "menu1": "Riz cantonnais à la viande",
+        "menu2": "Salade composée"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

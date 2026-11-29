@@ -96,7 +96,7 @@
       function w(p){ if(demo){ p.catch(function(){}); return Promise.resolve(); } return p; }
       return { onSnapshot: function(ok, ko){ return d.onSnapshot(ok, ko); },
                get: function(){ return d.get(); },
-               set: function(x){ return w(d.set(clean(x))); },
+               set: function(x, o){ return w(o ? d.set(clean(x), o) : d.set(clean(x))); },
                update: function(x){ return w(d.update(clean(x))); },
                delete: function(){ return w(d.delete()); } };
     }

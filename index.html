@@ -320,7 +320,7 @@ function toast(msg, kind){
 
 /* ============================== state ============================== */
 var state = {
-  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, groupes:{liste:DEFAULT_GROUPS.slice()},
+  employees:{}, weeks:{}, orders:{}, supplements:{}, menus:{}, utilisateurs:{}, tarifs:null, majDonnees:{appliques:{}}, majPaquets:null, groupes:{liste:DEFAULT_GROUPS.slice()},
   ready:{employees:false,weeks:false,orders:false,supplements:false,menus:false,tarifs:false,groupes:false},
 };
 var dbReady = false, readOnly = false;
@@ -637,6 +637,10 @@ async function initCapabilities(){
   subscribeCollection('menus');
   subscribeDoc('config/tarifs','tarifs', {menuPlein:1500, partEmploye:500, supplementCategories:[]});
   subscribeDoc('config/groupes','groupes', {liste:DEFAULT_GROUPS.slice()});
+  if(window.CANTINE_ROLE === 'admin' || !window.CANTINE_ROLE){
+    subscribeDoc('config/majDonnees','majDonnees', {appliques:{}});
+    fetchMajPaquets();
+  }
   setTimeout(function(){ if(allReady()) setSyncState(true); }, 10000);
 }
 function subscribeCollection(name){
@@ -1218,7 +1222,8 @@ function renderTarifsView(){
     html += '<div class="card" style="margin-top:18px"><h3 class="section-title">Sauvegarde des données</h3>'+
       '<p class="note" style="margin-bottom:10px">« Exporter » télécharge toutes les données (employés, semaines, commandes, suppléments, menus, tarifs) dans un fichier JSON à conserver. « Importer » recharge un fichier de sauvegarde : les éléments du fichier remplacent ceux qui portent le même identifiant, les autres sont conservés.</p>'+
       '<div class="form-row"><button class="btn" data-action="export-backup">⬇ Exporter la sauvegarde</button>'+
-      '<label class="btn" style="cursor:pointer">⬆ Importer une sauvegarde<input type="file" accept=".json,application/json" data-action="import-backup" style="display:none"></label></div></div>';
+      '<label class="btn" style="cursor:pointer">⬆ Importer une sauvegarde<input type="file" accept=".json,application/json" data-action="import-backup" style="display:none"></label>'+
+      '<a class="btn" href="#majdonnees">Mises à jour de données déposées par Claude</a></div></div>';
   }
   if(window.CANTINE_ROLE==='admin'){
     var emails = Object.keys(state.utilisateurs).sort();
@@ -1275,6 +1280,159 @@ async function addUser(email, role){
   if(!email) return;
   try{ await db.doc('utilisateurs/'+email).set({role:role}); toast('Accès accordé à '+email+'.'); }
   catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+
+
+/* ============================== mises à jour de données (boîte de dépôt GitHub) ==============================
+   Fichier donnees/maj.json publié avec l'application :
+   {paquets:[{id, date, titre, description, ops:[{col, id, data}]}]}
+   Rien n'est écrit sans validation de l'administrateur. Ajouts cochés par défaut, remplacements décochés.
+   Les valeurs d'avant sont conservées dans config/majDonnees pour pouvoir annuler. */
+var MAJ_COLS = ['employees','weeks','orders','supplements','menus'];
+async function fetchMajPaquets(){
+  try{
+    var r = await fetch('donnees/maj.json?t='+Date.now(), {cache:'no-store'});
+    if(!r.ok){ state.majPaquets = []; return; }
+    var j = await r.json();
+    state.majPaquets = (j && j.paquets) || [];
+  }catch(e){ state.majPaquets = []; }
+  scheduleRender();
+}
+function isPlainObj(v){ return v && typeof v==='object' && !Array.isArray(v); }
+function flattenObj(o, pre, out){
+  out = out||{}; pre = pre||'';
+  Object.keys(o||{}).forEach(function(k){
+    var v = o[k], key = pre ? pre+'.'+k : k;
+    if(isPlainObj(v)) flattenObj(v, key, out); else out[key] = v;
+  });
+  return out;
+}
+function getPath(o, path){
+  return path.split('.').reduce(function(a,k){ return (a && typeof a==='object') ? a[k] : undefined; }, o);
+}
+function emptyVal(v){ return v===undefined || v===null || v===''; }
+function sameVal(a,b){ return JSON.stringify(a===undefined?null:a)===JSON.stringify(b===undefined?null:b); }
+/* Analyse d'une opération : champs ajoutés, remplacés, identiques */
+function majAnalyse(op){
+  if(MAJ_COLS.indexOf(op.col)===-1) return {invalid:true};
+  var cur = (state[op.col]||{})[op.id];
+  var flat = flattenObj(op.data), adds=[], repl=[];
+  Object.keys(flat).forEach(function(path){
+    var old = cur ? getPath(cur, path) : undefined;
+    if(sameVal(old, flat[path])) return;
+    if(emptyVal(old)) adds.push({path:path, nv:flat[path]});
+    else repl.push({path:path, old:old, nv:flat[path]});
+  });
+  return {exists:!!cur, adds:adds, repl:repl, same:!adds.length && !repl.length};
+}
+function majPending(){
+  var ap = (state.majDonnees && state.majDonnees.appliques) || {};
+  return (state.majPaquets||[]).filter(function(p){ return p && p.id && !ap[p.id]; });
+}
+function majOpLabel(op){
+  var o = (state[op.col]||{})[op.id] || op.data || {};
+  if(op.col==='menus' || op.col==='weeks'){ var w = state.weeks[op.id]; return 'Menu · '+(w ? w.label : op.id); }
+  if(op.col==='employees') return 'Personnel · '+(o.nom || op.data.nom || op.id);
+  if(op.col==='orders') return 'Commande · '+op.id.replace('__',' · ');
+  return op.col+' · '+op.id;
+}
+function majPathLabel(path){
+  var p = path.split('.');
+  if(p[0]==='jours' && p.length===3) return (DAY_LABELS[p[1]]||p[1])+' · '+(p[2]==='menu1'?'Menu 1':p[2]==='menu2'?'Menu 2':p[2]);
+  var L = {nom:'Nom', groupe:'Groupe', entite:'Entité', actif:'Actif', dateEntree:'Entrée', dateSortie:'Sortie'};
+  return L[path] || path;
+}
+function majValTxt(v){ if(v===true) return 'Oui'; if(v===false) return 'Non'; if(emptyVal(v)) return '—'; return String(v); }
+function renderMajBanner(){
+  var n = majPending().length;
+  if(!n || readOnly) return '';
+  return '<div class="banner" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><strong>'+n+' mise(s) à jour de données disponible(s).</strong> Rien n\'est modifié tant que vous ne validez pas.'+
+    ' <a class="btn btn-sm btn-accent" href="#majdonnees" style="margin-left:auto">Voir et valider</a></div>';
+}
+function renderMajView(){
+  var html = '<div class="view-header"><div><h1>Mises à jour de données</h1><p class="view-sub">Données préparées par Claude et déposées avec l\'application. Les <strong>ajouts</strong> sont cochés ; les <strong>remplacements</strong> d\'une valeur existante sont décochés : cochez-les seulement si vous êtes d\'accord.</p></div></div>';
+  if(state.majPaquets===null) return html+'<div class="empty-state">Recherche des mises à jour…</div>';
+  var pend = majPending();
+  if(!pend.length) html += '<div class="card"><p class="note">Aucune mise à jour en attente. ✓</p></div>';
+  pend.forEach(function(p){
+    var nAdd=0, nRepl=0;
+    var rows = (p.ops||[]).map(function(op, oi){
+      var a = majAnalyse(op);
+      if(a.invalid || a.same) return '<tr><td>'+esc(majOpLabel(op))+'</td><td colspan="3" class="note">'+(a.invalid?'Ignoré (type non pris en charge)':'Déjà à jour')+'</td><td></td></tr>';
+      return a.adds.map(function(f){ nAdd++;
+        return '<tr><td>'+esc(majOpLabel(op))+'</td><td>'+esc(majPathLabel(f.path))+'</td><td class="note">—</td><td><strong>'+esc(majValTxt(f.nv))+'</strong></td>'+
+          '<td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="maj-cb" data-op="'+oi+'" data-path="'+esc(f.path)+'" checked> Ajout</label></td></tr>';
+      }).join('') + a.repl.map(function(f){ nRepl++;
+        return '<tr style="background:color-mix(in srgb, var(--bad) 6%, transparent)"><td>'+esc(majOpLabel(op))+'</td><td>'+esc(majPathLabel(f.path))+'</td><td>'+esc(majValTxt(f.old))+'</td><td><strong>'+esc(majValTxt(f.nv))+'</strong></td>'+
+          '<td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="maj-cb maj-repl" data-op="'+oi+'" data-path="'+esc(f.path)+'"> Remplace</label></td></tr>';
+      }).join('');
+    }).join('');
+    html += '<div class="card" data-paquet="'+esc(p.id)+'"><h3 class="section-title">'+esc(p.titre||p.id)+'</h3>'+
+      '<p class="note" style="margin-bottom:8px">'+(p.date?'Préparé le '+esc(fmtDateShort(p.date))+' · ':'')+nAdd+' ajout(s), '+nRepl+' remplacement(s)'+(p.description?' · '+esc(p.description):'')+'</p>'+
+      '<div class="table-wrap"><table><thead><tr><th>Élément</th><th>Champ</th><th>Valeur actuelle</th><th>Nouvelle valeur</th><th>Appliquer</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div class="form-row" style="margin-top:12px">'+
+        '<button class="btn btn-accent" data-action="maj-apply" data-id="'+esc(p.id)+'">Appliquer les lignes cochées</button>'+
+        (nRepl?'<button class="btn btn-sm" data-action="maj-check-repl" data-id="'+esc(p.id)+'">Cocher aussi les remplacements</button>':'')+
+        '<button class="btn btn-sm" data-action="maj-ignore" data-id="'+esc(p.id)+'" style="margin-left:auto">Ignorer ce paquet</button>'+
+      '</div></div>';
+  });
+  var ap = (state.majDonnees && state.majDonnees.appliques) || {};
+  var hist = Object.keys(ap).sort(function(a,b){ return String(ap[b].date).localeCompare(String(ap[a].date)); });
+  if(hist.length){
+    html += '<div class="card"><h3 class="section-title">Historique</h3><div class="table-wrap"><table><thead><tr><th>Paquet</th><th>Date</th><th>Résultat</th><th></th></tr></thead><tbody>'+
+      hist.map(function(id){ var h = ap[id];
+        return '<tr><td>'+esc(h.titre||id)+'</td><td>'+esc(fmtDateShort(String(h.date).slice(0,10)))+'</td><td>'+(h.ignore?'Ignoré':h.annule?'Annulé':(h.nb||0)+' valeur(s) appliquée(s)')+'</td>'+
+          '<td>'+(!h.ignore && !h.annule && h.avant ? '<button class="btn btn-sm" data-action="maj-undo" data-id="'+esc(id)+'">Annuler</button>' : (h.ignore||h.annule ? '<button class="btn btn-sm" data-action="maj-reopen" data-id="'+esc(id)+'">Revoir</button>' : ''))+'</td></tr>';
+      }).join('')+'</tbody></table></div></div>';
+  }
+  return html;
+}
+function setPath(o, path, v){
+  var p = path.split('.'), cur = o;
+  for(var i=0;i<p.length-1;i++){ if(!isPlainObj(cur[p[i]])) cur[p[i]] = {}; cur = cur[p[i]]; }
+  cur[p[p.length-1]] = v;
+}
+async function majSaveRecord(id, rec){
+  var ap = Object.assign({}, (state.majDonnees && state.majDonnees.appliques) || {});
+  ap[id] = rec;
+  await db.doc('config/majDonnees').set({appliques:ap});
+}
+async function majApply(id){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var p = (state.majPaquets||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return;
+  var card = document.querySelector('[data-paquet="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+  var sel = {}; (card ? card.querySelectorAll('.maj-cb:checked') : []).forEach(function(cb){ (sel[cb.dataset.op]=sel[cb.dataset.op]||[]).push(cb.dataset.path); });
+  var avant = {}, nb = 0;
+  try{
+    for(var oi in sel){
+      var op = p.ops[+oi], cur = (state[op.col]||{})[op.id], patch = {}, flat = flattenObj(op.data), old = {};
+      sel[oi].forEach(function(path){ setPath(patch, path, flat[path]); old[path] = cur ? (getPath(cur,path)===undefined?null:getPath(cur,path)) : null; nb++; });
+      if(op.col==='menus' && !patch.week) patch.week = op.id;
+      if(op.col==='employees' && !cur && patch.actif===undefined) patch.actif = true;
+      await db.doc(op.col+'/'+op.id).set(patch, {merge:true});
+      avant[op.col+'/'+op.id] = {nouveau: !cur, champs: old};
+    }
+    await majSaveRecord(id, {titre:p.titre||id, date:new Date().toISOString(), nb:nb, avant:avant});
+    toast(nb ? nb+' valeur(s) appliquée(s). Vous pouvez annuler depuis l\'historique.' : 'Aucune ligne cochée : paquet marqué comme traité.');
+  }catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+async function majUndo(id){
+  var h = state.majDonnees.appliques[id]; if(!h || !h.avant) return;
+  try{
+    var keys = Object.keys(h.avant);
+    for(var i=0;i<keys.length;i++){
+      var k = keys[i], a = h.avant[k];
+      if(a.nouveau){ await db.doc(k).delete(); continue; }
+      var patch = {}; Object.keys(a.champs).forEach(function(path){ setPath(patch, path, a.champs[path]); });
+      await db.doc(k).set(patch, {merge:true});
+    }
+    await majSaveRecord(id, Object.assign({}, h, {annule:true, avant:null}));
+    toast('Mise à jour annulée : les valeurs précédentes sont rétablies.');
+  }catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+async function majForget(id){
+  var ap = Object.assign({}, state.majDonnees.appliques); delete ap[id];
+  try{ await db.doc('config/majDonnees').set({appliques:ap}); }catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 
 /* ============================== render: rapports ============================== */
@@ -2244,7 +2402,7 @@ function route(){
     return;
   }
   var hash = (location.hash||'#dashboard').slice(1);
-  var valid = ['dashboard','saisie','menus','plats','employes','supplements','tarifs','rapports'];
+  var valid = ['dashboard','saisie','menus','plats','employes','supplements','tarifs','rapports','majdonnees'];
   var view = valid.indexOf(hash)!==-1 ? hash : 'dashboard';
   if(view==='plats'){ ui.rapportsSection = 'plats'; view = 'rapports'; }
   highlightTab(view);
@@ -2252,6 +2410,7 @@ function route(){
   if(readOnly){
     var banner = '<div class="banner bad">Lecture seule : vos modifications ne peuvent pas être enregistrées avec ce niveau d\'accès.</div>';
   } else banner='';
+  if(view!=='majdonnees') banner += renderMajBanner();
   var content;
   if(view==='dashboard') content = renderDashboard();
   else if(view==='saisie') content = renderSaisie();
@@ -2260,6 +2419,7 @@ function route(){
   else if(view==='employes') content = renderEmployes();
   else if(view==='supplements') content = renderSupplementsView();
   else if(view==='tarifs') content = renderTarifsView();
+  else if(view==='majdonnees') content = renderMajView();
   else content = renderRapports();
   el.innerHTML = banner+content;
   enhanceTables(el);
@@ -2317,6 +2477,17 @@ document.addEventListener('click', function(e){
     exportPlatsPDF();
   } else if(action==='plats-emp'){
     ui.platsEmp = t.dataset.emp || ''; scheduleRender();
+  } else if(action==='maj-apply'){
+    majApply(t.dataset.id);
+  } else if(action==='maj-check-repl'){
+    var c = t.closest('[data-paquet]'); if(c) c.querySelectorAll('.maj-repl').forEach(function(cb){ cb.checked = true; });
+  } else if(action==='maj-ignore'){
+    var pi = (state.majPaquets||[]).filter(function(x){ return x.id===t.dataset.id; })[0]||{};
+    majSaveRecord(t.dataset.id, {titre:pi.titre||t.dataset.id, date:new Date().toISOString(), ignore:true}).then(function(){ toast('Paquet ignoré. Vous pouvez le revoir depuis l\'historique.'); }, function(err){ toast(dbErrMsg(err),'bad'); });
+  } else if(action==='maj-undo'){
+    majUndo(t.dataset.id);
+  } else if(action==='maj-reopen'){
+    majForget(t.dataset.id);
   } else if(action==='menus-section'){
     ui.menusSection = t.dataset.section || 'saisie'; scheduleRender();
   } else if(action==='menu-goto'){
