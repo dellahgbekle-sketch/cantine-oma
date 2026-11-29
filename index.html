@@ -189,6 +189,21 @@ label{ font-size:12px; color:var(--fg-muted); font-weight:600; display:block; ma
 .hbar-label{ line-height:1.3; overflow-wrap:anywhere; }
 .hbar-track{ background:var(--surface-2); border-radius:5px; height:12px; overflow:hidden; }
 .hbar-fill{ height:100%; border-radius:5px; background:var(--accent); }
+.ft-btn{ border:0; background:transparent; color:var(--fg-faint); cursor:pointer; font-size:11px; padding:0 0 0 5px; margin:0; line-height:1; }
+.ft-btn:hover{ color:var(--accent); }
+th.ft-on .ft-btn{ color:var(--accent); font-weight:700; }
+.ft-bar{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--fg-muted); margin:0 0 8px; padding:6px 10px; background:var(--accent-soft); border-radius:8px; }
+.ft-bar button{ border:0; background:transparent; color:var(--accent); font-weight:600; cursor:pointer; text-decoration:underline; padding:0; font-size:12.5px; }
+.ft-pop{ position:fixed; z-index:60; width:272px; max-height:78vh; overflow:auto; background:var(--surface); color:var(--fg); border:1px solid var(--border); border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.2); padding:10px; font-size:13px; font-weight:400; text-transform:none; letter-spacing:0; }
+.ft-pop .ft-title{ font-weight:700; margin-bottom:6px; }
+.ft-pop .ft-row{ display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+.ft-pop .ft-row button{ border:1px solid var(--border); background:var(--surface-2); color:var(--fg); border-radius:7px; padding:4px 8px; font-size:12px; cursor:pointer; }
+.ft-pop .ft-row button.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.ft-pop input[type=search]{ width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--fg); font-size:13px; }
+.ft-list{ max-height:210px; overflow:auto; margin:6px 0; border:1px solid var(--border); border-radius:8px; padding:3px; }
+.ft-list label{ display:flex; gap:8px; align-items:center; padding:3px 6px; cursor:pointer; border-radius:5px; }
+.ft-list label:hover{ background:var(--surface-2); }
+.ft-list .ft-n{ margin-left:auto; color:var(--fg-faint); font-size:11.5px; }
 .seg{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
 .seg button{ border:1px solid var(--border); background:var(--surface); color:var(--fg-muted); padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; }
 .seg button.active{ background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
@@ -222,7 +237,7 @@ details.card > summary{ cursor:pointer; font-weight:700; font-size:14.5px; }
       <a href="#dashboard" data-tab="dashboard">Tableau de bord</a>
       <a href="#saisie" data-tab="saisie">Saisie</a>
       <a href="#menus" data-tab="menus">Menus</a>
-      <a href="#employes" data-tab="employes">Employés</a>
+      <a href="#employes" data-tab="employes">Personnel</a>
       <a href="#supplements" data-tab="supplements">Suppléments</a>
       <a href="#tarifs" data-tab="tarifs">Tarifs</a>
       <a href="#rapports" data-tab="rapports">Rapports</a>
@@ -313,10 +328,10 @@ var db=null, userCap=null, downloadsCap=null;
 
 var ui = {
   saisieWeek:null, saisieGroup:'Tous', saisieSearch:'',
-  employesGroup:'Tous', employesSearch:'', employesShowInactive:false,
+  employesGroup:'Tous', employesSearch:'', employesStatus:'actifs',
   supplWeek:'Toutes',
   rapportsPeriod:null, rapportsGroup:'Tous',
-  menusWeek:null, platsPeriod:'all', platsGroup:'Tous', platsEmp:'', rapportsSection:'conso', recapWeek:null
+  menusWeek:null, menusSection:'saisie', platsPeriod:'all', platsGroup:'Tous', platsEmp:'', rapportsSection:'conso', recapWeek:null
 };
 
 function allEmployeeGroups(){
@@ -357,11 +372,44 @@ function getCycles(){
   }
   return cycles;
 }
+function todayISO(){ return isoDate(new Date()); }
+/* Actif aujourd'hui : non désactivé et date de sortie non dépassée */
+function empIsActiveNow(e){
+  if(!e || e.actif===false) return false;
+  if(e.dateSortie && e.dateSortie < todayISO()) return false;
+  return true;
+}
+/* Présent sur une période [from,to] : entré avant la fin, pas sorti avant le début.
+   Sans date de sortie, une personne désactivée est absente de toute période. */
+function empPresent(e, from, to){
+  if(e.dateEntree && e.dateEntree > to) return false;
+  if(e.dateSortie) return e.dateSortie >= from;
+  return e.actif!==false;
+}
+function empHasOrders(id, weekIds){
+  for(var i=0;i<weekIds.length;i++){
+    var o = state.orders[weekIds[i]+'__'+id];
+    if(o){ for(var j=0;j<DAYS.length;j++){ var v=o[DAYS[j]]; if(v==='menu1'||v==='menu2') return true; } }
+  }
+  return false;
+}
+/* opts.weekIds : liste de semaines → on garde les personnes présentes sur la période
+   + toute personne ayant une commande (l'historique n'est jamais perdu) */
 function activeEmployeeIds(opts){
   opts = opts||{};
+  var from=null, to=null, wids = opts.weekIds && opts.weekIds.length ? opts.weekIds.filter(function(w){return state.weeks[w];}) : null;
+  if(wids && wids.length){
+    wids.forEach(function(w){
+      var a = state.weeks[w].debut, b = weekFin(state.weeks[w]);
+      if(!from || a<from) from=a; if(!to || b>to) to=b;
+    });
+  } else wids = null;
   return Object.keys(state.employees).filter(function(id){
     var e = state.employees[id];
-    if(!opts.includeInactive && e.actif===false) return false;
+    if(!opts.includeInactive){
+      if(wids){ if(!empPresent(e, from, to) && !empHasOrders(id, wids)) return false; }
+      else if(!empIsActiveNow(e)) return false;
+    }
     if(opts.group && opts.group!=='Tous' && e.groupe!==opts.group) return false;
     if(opts.search){
       var s = opts.search.toLowerCase();
@@ -378,7 +426,7 @@ function sortEmployeeIds(ids){
   });
 }
 function computeConsolidation(weekIds, groupFilter, includeInactive){
-  var ids = sortEmployeeIds(activeEmployeeIds({group:groupFilter, includeInactive:includeInactive}));
+  var ids = sortEmployeeIds(activeEmployeeIds({group:groupFilter, includeInactive:includeInactive, weekIds:weekIds}));
   var rows=[], totM1=0, totM2=0;
   ids.forEach(function(id){
     var emp = state.employees[id];
@@ -504,7 +552,7 @@ function resolvePeriod(pid){
 }
 /* Agrège, pour des semaines / un groupe / une personne : plats choisis par personne et globalement */
 function computePlats(weekIds, groupFilter, empId){
-  var ids = sortEmployeeIds(activeEmployeeIds({group:groupFilter}));
+  var ids = sortEmployeeIds(activeEmployeeIds({group:groupFilter, weekIds:weekIds}));
   if(empId) ids = ids.filter(function(id){ return id===empId; });
   var dishes = {}, rows = [], totTickets=0, totKnown=0;
   ids.forEach(function(id){
@@ -550,6 +598,7 @@ function scheduleRender(){
   renderScheduled = true;
   requestAnimationFrame(function(){
     renderScheduled=false;
+    if(ftPop && ftPop.isConnected){ ftDeferred = true; return; }
     var active = document.activeElement;
     var vc = document.getElementById('view-content');
     if(active && vc && vc.contains(active) && (active.tagName==='INPUT'||active.tagName==='TEXTAREA')){
@@ -672,15 +721,51 @@ async function saveMenu(weekId, jours){
     return true;
   }catch(err){ toast(dbErrMsg(err), 'bad'); return false; }
 }
-async function addEmployee(nom, groupe, entite){
+async function addEmployee(nom, groupe, entite, dateEntree, quiet){
   var slug = slugify(nom);
-  if(state.employees[slug]){ toast('Un employé avec un nom proche existe déjà : '+state.employees[slug].nom, 'bad'); return; }
+  var twin = state.employees[slug] ? state.employees[slug] : Object.keys(state.employees).map(function(k){ return state.employees[k]; }).filter(function(x){ return slugify(x.nom)===slug; })[0];
+  if(twin){ if(!quiet) toast('Un employé avec un nom proche existe déjà : '+twin.nom, 'bad'); return false; }
   try{
     var doc = {nom:nom, groupe:groupe, actif:true};
     if(entite && ENTITES.indexOf(groupe)===-1) doc.entite = entite;
+    if(dateEntree) doc.dateEntree = dateEntree;
     await db.doc('employees/'+slug).set(doc);
-    toast(nom+' ajouté(e).');
-  }catch(err){ toast(dbErrMsg(err), 'bad'); }
+    if(!quiet) toast(nom+' ajouté(e).');
+    return true;
+  }catch(err){ toast(dbErrMsg(err), 'bad'); return false; }
+}
+/* Activation / désactivation : jamais de suppression, la date de sortie garde l'historique */
+async function setEmployeeStatut(slug, actif){
+  var e = state.employees[slug]; if(!e) return;
+  var patch = actif ? {actif:true, dateSortie:null} : {actif:false, dateSortie: e.dateSortie || todayISO()};
+  await updateEmployee(slug, patch);
+  toast(e.nom+(actif?' réactivé(e).':' désactivé(e) (sortie le '+fmtDateShort(patch.dateSortie)+'). L\'historique est conservé.'));
+}
+async function setEmployeeDate(slug, field, value){
+  var patch = {}; patch[field] = value || null;
+  if(field==='dateSortie'){
+    patch.actif = !(value && value <= todayISO());
+  }
+  await updateEmployee(slug, patch);
+}
+/* Ajout en lot : une personne par ligne  « NOM Prénom ; Groupe ; Entité »  (groupe et entité facultatifs) */
+async function bulkAddEmployees(text, defGroupe, defEntite, dateEntree){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var groups = allEmployeeGroups(), added=0, dup=[];
+  var lines = String(text||'').split(/\r?\n/).map(function(l){ return l.trim(); }).filter(Boolean);
+  for(var i=0;i<lines.length;i++){
+    var parts = lines[i].split(/[;\t]/).map(function(x){ return x.trim(); });
+    var nom = parts[0]; if(!nom) continue;
+    var g = defGroupe, en = defEntite;
+    if(parts[1]){
+      var m = groups.filter(function(x){ return x.toLowerCase()===parts[1].toLowerCase(); })[0];
+      if(m) g = m; else if(ENTITES.indexOf(parts[1].toUpperCase())!==-1 && !parts[2]) en = parts[1].toUpperCase();
+    }
+    if(parts[2] && ENTITES.indexOf(parts[2].toUpperCase())!==-1) en = parts[2].toUpperCase();
+    var ok = await addEmployee(nom, g, en, dateEntree, true);
+    if(ok) added++; else dup.push(nom);
+  }
+  toast(added+' personne(s) ajoutée(s)'+(dup.length?' · '+dup.length+' déjà existante(s) ignorée(s) : '+dup.slice(0,4).join(', ')+(dup.length>4?'…':''):'.'), dup.length&&!added?'bad':undefined);
 }
 async function updateEmployee(slug, patch){
   try{ await db.doc('employees/'+slug).update(patch); }
@@ -899,8 +984,8 @@ function renderSaisie(){
   var w = state.weeks[weekId];
   if(!w){ return html + '<div class="empty-state">Semaine introuvable.</div>'; }
 
-  var allIds = activeEmployeeIds({});
-  var visibleIds = sortEmployeeIds(activeEmployeeIds({group: ui.saisieGroup==='Tous'?null:ui.saisieGroup, search: ui.saisieSearch}));
+  var allIds = activeEmployeeIds({weekIds:[weekId]});
+  var visibleIds = sortEmployeeIds(activeEmployeeIds({weekIds:[weekId], group: ui.saisieGroup==='Tous'?null:ui.saisieGroup, search: ui.saisieSearch}));
   var groups = ['Tous'].concat(allEmployeeGroups());
 
   var totals = {};
@@ -918,8 +1003,8 @@ function renderSaisie(){
     '<p class="note" style="margin-bottom:10px">Seuls les employés de permanence peuvent commander le samedi et le dimanche (mêmes règles : 1 ticket par personne et par jour). Ajoutez-les ici pour cette semaine.</p>'+
     '<div class="two-col">'+
     WEEKEND.map(function(d){
-      var ids = sortEmployeeIds(Object.keys(perm[d]).filter(function(id){ return state.employees[id] && state.employees[id].actif!==false; }));
-      var candidates = sortEmployeeIds(activeEmployeeIds({}).filter(function(id){ return !perm[d][id]; }));
+      var ids = sortEmployeeIds(Object.keys(perm[d]).filter(function(id){ return state.employees[id]; }));
+      var candidates = sortEmployeeIds(activeEmployeeIds({weekIds:[weekId]}).filter(function(id){ return !perm[d][id]; }));
       return '<div><div class="kpi-label">'+DAY_LABELS[d]+' · '+fmtDateShort(dayDate(w,d))+'</div>'+
         '<div class="chips-row" style="margin:8px 0;min-height:30px">'+
           (ids.length ? ids.map(function(id){
@@ -952,7 +1037,7 @@ function renderSaisie(){
   if(!visibleIds.length){
     html += '<p class="empty-state">Aucun employé ne correspond à ce filtre.</p>';
   } else {
-    html += '<div class="table-wrap"><table><thead><tr><th>Employé</th><th>Groupe</th>'+
+    html += '<div class="table-wrap"><table data-ft="saisie" data-ft-keeptotal="1"><thead><tr><th>Employé</th><th>Groupe</th>'+
       DAYS.map(function(d){return '<th>'+DAY_LABELS[d]+'</th>';}).join('')+'<th>Total</th></tr></thead><tbody>';
     var currentGroup=null;
     visibleIds.forEach(function(id){
@@ -984,37 +1069,64 @@ function renderSaisie(){
 /* ============================== render: employes ============================== */
 function renderEmployes(){
   var groups = ['Tous'].concat(allEmployeeGroups());
-  var ids = sortEmployeeIds(activeEmployeeIds({group: ui.employesGroup==='Tous'?null:ui.employesGroup, search:ui.employesSearch, includeInactive:ui.employesShowInactive}));
+  var all = Object.keys(state.employees);
+  var nAct = all.filter(function(id){ return empIsActiveNow(state.employees[id]); }).length;
+  var nExt = all.filter(function(id){ var e=state.employees[id]; return empIsActiveNow(e) && ENTITES.indexOf(e.groupe)===-1; }).length;
+  var st = ui.employesStatus || 'actifs';
+  var ids = sortEmployeeIds(activeEmployeeIds({group: ui.employesGroup==='Tous'?null:ui.employesGroup, search:ui.employesSearch, includeInactive:true}))
+    .filter(function(id){
+      var a = empIsActiveNow(state.employees[id]);
+      return st==='tous' || (st==='actifs' ? a : !a);
+    });
 
-  var html = '<div class="view-header"><div><h1>Employés</h1><p class="view-sub">'+Object.keys(state.employees).length+' employés enregistrés</p></div></div>';
+  var html = '<div class="view-header"><div><h1>Personnel</h1><p class="view-sub">'+nAct+' actif(s) · '+(all.length-nAct)+' inactif(s) · dont '+nExt+' stagiaire(s) / externe(s) actif(s). Personne n\'est jamais supprimé : la date de sortie conserve l\'historique.</p></div></div>';
 
   html += '<div class="card"><div class="form-row">'+
     '<div class="chips-row">'+groups.map(function(g){ return '<button class="chip-btn'+(ui.employesGroup===g?' active':'')+'" data-action="employes-group-filter" data-group="'+esc(g)+'">'+esc(g)+'</button>'; }).join('')+'</div>'+
     '<input type="text" placeholder="Rechercher…" value="'+esc(ui.employesSearch)+'" data-action="employes-search" style="min-width:180px">'+
-    '<label style="display:flex;align-items:center;gap:6px;font-weight:500;color:var(--fg)"><input type="checkbox" data-action="employes-toggle-inactive" '+(ui.employesShowInactive?'checked':'')+'> Afficher les inactifs</label>'+
+    '<div class="field" style="min-width:140px"><select data-action="employes-status" aria-label="Statut">'+
+      [['actifs','Actifs'],['inactifs','Inactifs'],['tous','Tous']].map(function(o){ return '<option value="'+o[0]+'"'+(st===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+
+    '</select></div>'+
     '<form data-action="add-groupe" class="form-row" style="margin-left:auto">'+
       '<input type="text" name="nom" placeholder="Nouveau groupe…" style="width:140px">'+
       '<button class="btn btn-sm" type="submit">+ Groupe</button>'+
     '</form>'+
   '</div></div>';
 
-  html += '<div class="card"><h3 class="section-title">Ajouter un employé</h3>'+
+  var gopts = allEmployeeGroups().map(function(g){return '<option value="'+esc(g)+'">'+esc(g)+'</option>';}).join('');
+  var eopts = '<option value="">—</option>'+ENTITES.map(function(x){return '<option value="'+x+'">'+x+'</option>';}).join('');
+  html += '<div class="card"><h3 class="section-title">Ajouter du personnel</h3>'+
     '<form data-action="add-employee" class="form-row">'+
       '<div class="field"><label>Nom &amp; prénom</label><input type="text" name="nom" placeholder="Ex. KOFFI Ama" required style="min-width:220px"></div>'+
-      '<div class="field"><label>Groupe</label><select name="groupe">'+allEmployeeGroups().map(function(g){return '<option value="'+esc(g)+'">'+esc(g)+'</option>';}).join('')+'</select></div>'+
-      '<div class="field"><label>Entité (si stagiaire / externe)</label><select name="entite"><option value="">—</option>'+ENTITES.map(function(x){return '<option value="'+x+'">'+x+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><label>Groupe</label><select name="groupe">'+gopts+'</select></div>'+
+      '<div class="field"><label>Entité (si stagiaire / externe)</label><select name="entite">'+eopts+'</select></div>'+
+      '<div class="field"><label>Date d\'entrée</label><input type="date" name="dateEntree" value="'+todayISO()+'"></div>'+
       '<button class="btn btn-accent" type="submit">+ Ajouter</button>'+
-    '</form></div>';
+    '</form>'+
+    '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajouter plusieurs personnes à la fois (stagiaires, externes…)</summary>'+
+    '<form data-action="bulk-add-employees" style="margin-top:10px">'+
+      '<p class="note" style="margin-bottom:8px">Une personne par ligne : <code>NOM Prénom</code> ou <code>NOM Prénom ; Groupe ; Entité</code>. Vous pouvez coller une colonne depuis Excel. Les noms déjà existants sont ignorés.</p>'+
+      '<textarea name="liste" rows="6" style="width:100%" placeholder="KOFFI Ama&#10;MENSAH Kossi ; Stagiaires ; OMA"></textarea>'+
+      '<div class="form-row" style="margin-top:8px">'+
+        '<div class="field"><label>Groupe par défaut</label><select name="groupe">'+gopts+'</select></div>'+
+        '<div class="field"><label>Entité par défaut</label><select name="entite">'+eopts+'</select></div>'+
+        '<div class="field"><label>Date d\'entrée</label><input type="date" name="dateEntree" value="'+todayISO()+'"></div>'+
+        '<button class="btn btn-accent" type="submit">Ajouter la liste</button>'+
+      '</div></form></details>'+
+  '</div>';
 
-  html += '<div class="card"><div class="table-wrap"><table><thead><tr><th>Nom</th><th>Groupe</th><th>Entité</th><th>Actif</th></tr></thead><tbody>';
-  if(!ids.length){ html += '<tr><td colspan="4" class="empty-state">Aucun employé ne correspond.</td></tr>'; }
+  html += '<div class="card"><div class="table-wrap"><table data-ft="employes"><thead><tr><th>Nom</th><th>Groupe</th><th>Entité</th><th>Entrée</th><th>Sortie</th><th>Statut</th></tr></thead><tbody>';
+  if(!ids.length){ html += '<tr><td colspan="6" class="empty-state">Aucune personne ne correspond.</td></tr>'; }
   ids.forEach(function(id){
     var e = state.employees[id];
+    var act = empIsActiveNow(e);
     var isCore = ENTITES.indexOf(e.groupe)!==-1;
-    html += '<tr'+(e.actif===false?' style="opacity:.55"':'')+'><td>'+esc(e.nom)+'</td>'+
+    html += '<tr'+(act?'':' style="opacity:.6"')+'><td>'+esc(e.nom)+'</td>'+
       '<td><select data-action="set-groupe" data-emp="'+id+'">'+allEmployeeGroups().map(function(g){return '<option value="'+esc(g)+'"'+(g===e.groupe?' selected':'')+'>'+esc(g)+'</option>';}).join('')+'</select></td>'+
       '<td>'+(isCore ? esc(e.groupe) : '<select data-action="set-entite" data-emp="'+id+'"><option value="">—</option>'+ENTITES.map(function(x){return '<option value="'+x+'"'+(x===e.entite?' selected':'')+'>'+x+'</option>';}).join('')+'</select>')+'</td>'+
-      '<td><input type="checkbox" data-action="toggle-actif" data-emp="'+id+'" '+(e.actif!==false?'checked':'')+'></td></tr>';
+      '<td><input type="date" data-action="set-date-entree" data-emp="'+id+'" value="'+esc(e.dateEntree||'')+'" aria-label="Date d\'entrée"></td>'+
+      '<td><input type="date" data-action="set-date-sortie" data-emp="'+id+'" value="'+esc(e.dateSortie||'')+'" aria-label="Date de sortie"></td>'+
+      '<td><select data-action="set-statut" data-emp="'+id+'"><option value="actif"'+(act?' selected':'')+'>Actif</option><option value="inactif"'+(act?'':' selected')+'>Inactif</option></select></td></tr>';
   });
   html += '</tbody></table></div></div>';
   return html;
@@ -1055,7 +1167,7 @@ function renderSupplementsView(){
   if(!filtered.length){
     html += '<p class="empty-state">Aucun supplément sur cette période.</p>';
   } else {
-    html += '<div class="table-wrap"><table><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Qté</th><th>Montant</th><th></th></tr></thead><tbody>';
+    html += '<div class="table-wrap"><table data-ft="suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Qté</th><th>Montant</th><th></th></tr></thead><tbody>';
     filtered.forEach(function(s){
       var montant = supplementMontant(s);
       html += '<tr'+(!s.categorie?' class="flag-row"':'')+'>'+
@@ -1209,7 +1321,7 @@ function renderRapportsConso(){
     '<div class="kpi-tile"><div class="kpi-label">Coût global (+ suppl.)</div><div class="kpi-value tabular">'+fmtCFA(cost.total+supplTotal)+'</div></div>'+
   '</div>';
 
-  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Détail par employé — '+esc(periodLabel)+'</h3><div class="table-wrap"><table><thead><tr><th>Employé</th><th>Groupe</th><th>Entité</th><th>Menu 1</th><th>Menu 2</th><th>Total</th><th>Part employé</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
+  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Détail par employé — '+esc(periodLabel)+'</h3><div class="table-wrap"><table data-ft="rap-detail"><thead><tr><th>Employé</th><th>Groupe</th><th>Entité</th><th>Menu 1</th><th>Menu 2</th><th>Total</th><th>Part employé</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
   if(!cons.rows.length){ html += '<tr><td colspan="9" class="empty-state">Aucun employé.</td></tr>'; }
   cons.rows.forEach(function(r){
     var c = ticketCost(r.total);
@@ -1224,7 +1336,7 @@ function renderRapportsConso(){
   var ents = computeByEntity(cons.rows);
   html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Totaux par entité — '+esc(periodLabel)+'</h3>'+
     '<p class="note" style="margin-bottom:8px">Les stagiaires et externes sont comptés dans l\'entité (OMA ou LOG) à laquelle ils sont rattachés. Les suppléments ne sont pas répartis par entité.</p>'+
-    '<div class="table-wrap"><table><thead><tr><th>Entité</th><th>Employés</th><th>dont stagiaires</th><th>Tickets</th><th>dont stagiaires</th><th>Part employés</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
+    '<div class="table-wrap"><table data-ft="rap-entite"><thead><tr><th>Entité</th><th>Employés</th><th>dont stagiaires</th><th>Tickets</th><th>dont stagiaires</th><th>Part employés</th><th>Part entreprise</th><th>Coût total</th></tr></thead><tbody>';
   ents.forEach(function(x){
     html += '<tr><td><strong>'+esc(x.entite)+'</strong></td><td class="tabular">'+x.employes+'</td><td class="tabular">'+x.stagiaires+'</td>'+
       '<td class="tabular" style="font-weight:700">'+x.tickets+'</td><td class="tabular">'+x.ticketsStag+'</td>'+
@@ -1238,7 +1350,7 @@ function renderRapportsConso(){
   html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Suppléments — '+esc(periodLabel)+'</h3>';
   if(!suppl.length){ html += '<p class="note">Aucun supplément sur cette période.</p>'; }
   else {
-    html += '<div class="table-wrap"><table><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>';
+    html += '<div class="table-wrap"><table data-ft="rap-suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>';
     suppl.forEach(function(s){
       html += '<tr'+(!s.categorie?' class="flag-row"':'')+'><td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(s.raw)+'</td><td>'+esc(s.categorie?(supplementCategoryById(s.categorie)||{}).nom||s.categorie:'Non classé')+'</td><td class="tabular">'+fmtCFA(supplementMontant(s))+'</td></tr>';
     });
@@ -1583,9 +1695,144 @@ async function exportPDF(){
 }
 
 /* ============================== render: menus ============================== */
+
+/* ---- Menus : sections Saisie / Liste / Harmonisation ---- */
 function renderMenus(){
+  var head = '<div class="view-header"><div><h1>Menus</h1><p class="view-sub">Les plats de chaque jour, classés en Menu 1 ou Menu 2 (proposition du traiteur)</p></div></div>';
+  var sec = ui.menusSection || 'saisie';
+  var tabs = [['saisie','Saisie d\'une semaine'],['liste','Liste de tous les menus'],['harmo','Harmonisation des plats']];
+  var seg = '<div class="seg">'+tabs.map(function(t){ return '<button type="button" data-action="menus-section" data-section="'+t[0]+'" class="'+(t[0]===sec?'active':'')+'">'+t[1]+'</button>'; }).join('')+'</div>';
+  var body = sec==='liste' ? renderMenusListe() : sec==='harmo' ? renderMenusHarmo() : renderMenusEdit();
+  return head+seg+body;
+}
+function renderMenusListe(){
+  var weeks = getSortedWeeks().slice().reverse();
+  if(!weeks.length) return '<div class="empty-state">Aucune semaine.</div>';
+  var missing = weeks.filter(function(w){ return !weekHasMenu(w.id); });
+  var html = '';
+  if(missing.length){
+    html += '<div class="card" style="border-left:4px solid var(--warn,#d97706)"><strong>'+missing.length+' semaine(s) sans menu :</strong> '+
+      missing.map(function(w){ return '<button type="button" class="chip-btn" data-action="menu-goto" data-week="'+w.id+'">'+esc(w.label)+'</button>'; }).join(' ')+
+      '<p class="note" style="margin-top:6px">Cliquez sur une semaine pour saisir son menu.</p></div>';
+  }
+  html += '<div class="card"><div class="table-wrap"><table data-ft="menus-liste"><thead><tr><th>Semaine</th><th>Jour</th><th>Date</th><th>Menu 1</th><th>Menu 2</th><th></th></tr></thead><tbody>';
+  var n=0;
+  weeks.forEach(function(w){
+    DAYS.forEach(function(d){
+      var m1 = dishFor(w.id,d,'menu1'), m2 = dishFor(w.id,d,'menu2');
+      if(!m1 && !m2) return;
+      n++;
+      html += '<tr><td>'+esc(w.label.replace(/\s*\(\d{4}\)/,''))+' · '+w.annee+'</td><td>'+DAY_LABELS[d]+'</td><td>'+fmtDateShort(dayDate(w,d))+'</td>'+
+        '<td>'+esc(m1||'—')+'</td><td>'+esc(m2||'—')+'</td>'+
+        '<td><button type="button" class="btn btn-sm" data-action="menu-goto" data-week="'+w.id+'">Modifier</button></td></tr>';
+    });
+  });
+  if(!n) html += '<tr><td colspan="6" class="empty-state">Aucun menu saisi.</td></tr>';
+  html += '</tbody></table></div></div>';
+  return html;
+}
+/* Inventaire des plats : clé normalisée → {names:{libellé:nb}, count, weeks:{}} */
+function dishInventory(){
+  var inv = {};
+  Object.keys(state.menus).forEach(function(wid){
+    DAYS.forEach(function(d){ MENU_KEYS.forEach(function(mk){
+      var v = dishFor(wid,d,mk); if(!v) return;
+      var k = dishKey(v); if(!k) return;
+      var it = inv[k] || (inv[k] = {key:k, names:{}, count:0, weeks:{}});
+      it.names[v] = (it.names[v]||0)+1; it.count++; it.weeks[wid]=1;
+    }); });
+  });
+  Object.keys(inv).forEach(function(k){
+    var it = inv[k], best=null;
+    Object.keys(it.names).forEach(function(n){ if(!best || it.names[n]>it.names[best] || (it.names[n]===it.names[best] && n.length>best.length)) best=n; });
+    it.label = best;
+  });
+  return inv;
+}
+function lev(a,b){
+  var m=a.length,n=b.length; if(!m) return n; if(!n) return m;
+  var prev=[],cur=[],i,j; for(j=0;j<=n;j++) prev[j]=j;
+  for(i=1;i<=m;i++){ cur[0]=i; for(j=1;j<=n;j++){ cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a.charAt(i-1)===b.charAt(j-1)?0:1)); } prev=cur.slice(); }
+  return prev[n];
+}
+/* Groupes de plats probablement identiques (fautes de frappe, accents, pluriels) */
+function dishVariantGroups(inv){
+  var keys = Object.keys(inv), parent={};
+  keys.forEach(function(k){ parent[k]=k; });
+  function find(x){ while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; } return x; }
+  function union(a,b){ a=find(a); b=find(b); if(a!==b) parent[a]=b; }
+  for(var i=0;i<keys.length;i++) for(var j=i+1;j<keys.length;j++){
+    var a=keys[i], b=keys[j];
+    var short=Math.min(a.length,b.length), long=Math.max(a.length,b.length);
+    if(short<3) continue;
+    var maxD = short<=5 ? 1 : short<=12 ? 2 : 3;
+    var d = lev(a,b);
+    var nospace = a.replace(/ /g,'')===b.replace(/ /g,'');
+    if(nospace || d<=maxD && (long-short)<=maxD) union(a,b);
+  }
+  var groups = {};
+  keys.forEach(function(k){ var r=find(k); (groups[r]=groups[r]||[]).push(k); });
+  return Object.keys(groups).map(function(r){ return groups[r]; }).filter(function(g){ return g.length>1 || Object.keys(inv[g[0]].names).length>1; });
+}
+function renderMenusHarmo(){
+  var inv = dishInventory();
+  var keys = Object.keys(inv).sort(function(a,b){ return inv[a].label.localeCompare(inv[b].label,'fr'); });
+  if(!keys.length) return '<div class="empty-state">Aucun plat enregistré pour l\'instant.</div>';
+  var groups = dishVariantGroups(inv);
+  var html = '<div class="card"><p class="note">Un même plat doit toujours porter le même nom pour être compté ensemble dans les rapports. '+
+    '<strong>'+keys.length+'</strong> plat(s) distinct(s) dans les menus. La modification s\'applique à <strong>toutes les semaines</strong> ; l\'historique des tickets n\'est pas touché.</p></div>';
+
+  html += '<div class="card"><h3 class="section-title">Variantes probables ('+groups.length+')</h3>';
+  if(!groups.length){ html += '<p class="note">Aucune variante détectée : les noms sont déjà harmonisés. ✓</p>'; }
+  else {
+    html += '<p class="note" style="margin-bottom:10px">Pour chaque groupe, choisissez le nom à conserver puis cliquez sur « Unifier ». Si ce sont deux plats différents, ignorez le groupe.</p>';
+    groups.forEach(function(g, gi){
+      var names = []; g.forEach(function(k){ Object.keys(inv[k].names).forEach(function(n){ names.push({n:n, c:inv[k].names[n]}); }); });
+      names.sort(function(a,b){ return b.c-a.c; });
+      html += '<form data-action="unify-dishes" data-keys="'+esc(g.join('|'))+'" style="border-top:1px solid var(--border);padding:10px 0">'+
+        names.map(function(x,i){
+          return '<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="radio" name="canon" value="'+esc(x.n)+'"'+(i===0?' checked':'')+'> '+esc(x.n)+' <span class="note">· '+x.c+' fois</span></label>';
+        }).join('')+
+        '<div class="form-row" style="margin-top:6px"><input type="text" name="autre" placeholder="…ou un autre nom à retenir" style="min-width:240px" list="dishlist-h">'+
+        '<button class="btn btn-accent btn-sm" type="submit">Unifier</button></div></form>';
+    });
+  }
+  html += '</div>';
+
+  html += '<datalist id="dishlist-h">'+keys.map(function(k){ return '<option value="'+esc(inv[k].label)+'"></option>'; }).join('')+'</datalist>';
+  html += '<div class="card"><h3 class="section-title">Tous les plats</h3>'+
+    '<p class="note" style="margin-bottom:8px">Saisissez un nouveau nom pour renommer un plat. Si ce nom existe déjà, les deux plats sont fusionnés.</p>'+
+    '<div class="table-wrap"><table data-ft="menus-plats"><thead><tr><th>Plat</th><th>Fois au menu</th><th>Semaines</th><th>Renommer / fusionner</th></tr></thead><tbody>'+
+    keys.map(function(k){
+      var it = inv[k], ws = Object.keys(it.weeks).sort();
+      var variants = Object.keys(it.names).length>1 ? ' <span class="chip chip-other" title="'+esc(Object.keys(it.names).join(' / '))+'">'+Object.keys(it.names).length+' graphies</span>' : '';
+      return '<tr><td>'+esc(it.label)+variants+'</td><td class="tabular">'+it.count+'</td><td class="note">'+ws.length+' (de '+esc(ws[0].replace('W','S').replace('_',' '))+' à '+esc(ws[ws.length-1].replace('W','S').replace('_',' '))+')</td>'+
+        '<td><form data-action="rename-dish" data-key="'+esc(k)+'" class="form-row" style="gap:6px"><input type="text" name="to" list="dishlist-h" placeholder="Nouveau nom" style="min-width:200px"><button class="btn btn-sm" type="submit">Appliquer</button></form></td></tr>';
+    }).join('')+'</tbody></table></div></div>';
+  return html;
+}
+/* Réécrit tous les menus : les plats dont la clé est dans keys deviennent « to » */
+async function rewriteDishes(keys, to){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  to = String(to||'').trim(); if(!to){ toast('Indiquez le nom à retenir.', 'bad'); return; }
+  var set = {}; keys.forEach(function(k){ set[k]=true; });
+  var weeksChanged = 0, cells = 0;
+  try{
+    var ids = Object.keys(state.menus);
+    for(var i=0;i<ids.length;i++){
+      var wid = ids[i], m = state.menus[wid], jours = JSON.parse(JSON.stringify(m.jours||{})), changed=false;
+      Object.keys(jours).forEach(function(d){ MENU_KEYS.forEach(function(mk){
+        var v = jours[d] && jours[d][mk]; if(!v) return;
+        if(set[dishKey(v)] && String(v).trim()!==to){ jours[d][mk]=to; changed=true; cells++; }
+      }); });
+      if(changed){ await db.doc('menus/'+wid).set({week:wid, jours:jours}); weeksChanged++; }
+    }
+    toast(cells ? cells+' occurrence(s) harmonisée(s) en « '+to+' » sur '+weeksChanged+' semaine(s).' : 'Rien à modifier.');
+  }catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+function renderMenusEdit(){
   var weeks = getSortedWeeks();
-  var html = '<div class="view-header"><div><h1>Menus</h1><p class="view-sub">Les plats de chaque jour, classés en Menu 1 ou Menu 2 (proposition du traiteur)</p></div></div>';
+  var html = '';
   if(!weeks.length){
     return html+'<div class="empty-state"><div class="big">📋</div><h3>Aucune semaine</h3><p class="note">Créez d\'abord une semaine dans l\'onglet <a href="#saisie">Saisie</a>.</p></div>';
   }
@@ -1641,7 +1888,7 @@ function hbarsHTML(list, max){
 function platsSelection(){
   var per = resolvePeriod(ui.platsPeriod);
   var groupFilter = ui.platsGroup==='Tous' ? null : ui.platsGroup;
-  var empIds = sortEmployeeIds(activeEmployeeIds({group:groupFilter}));
+  var empIds = sortEmployeeIds(activeEmployeeIds({group:groupFilter, weekIds:per.weekIds}));
   var empId = (ui.platsEmp && empIds.indexOf(ui.platsEmp)!==-1) ? ui.platsEmp : '';
   return {per:per, groupFilter:groupFilter, empIds:empIds, empId:empId, res:computePlats(per.weekIds, groupFilter, empId)};
 }
@@ -1683,7 +1930,7 @@ function renderPlats(embedded){
 
     html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Plats favoris de chaque personne</h3>'+
       '<p class="note" style="margin-bottom:8px">Cliquez sur un nom pour voir son évolution dans le temps.</p>'+
-      '<div class="table-wrap"><table><thead><tr><th>Employé</th><th>Groupe</th><th>Tickets</th><th>Avec plat</th><th>% Menu 1</th><th>Plat n°1</th><th>Plat n°2</th><th>Plat n°3</th></tr></thead><tbody>';
+      '<div class="table-wrap"><table data-ft="plats-pers"><thead><tr><th>Employé</th><th>Groupe</th><th>Tickets</th><th>Avec plat</th><th>% Menu 1</th><th>Plat n°1</th><th>Plat n°2</th><th>Plat n°3</th></tr></thead><tbody>';
     var shown = res.rows.filter(function(r){ return r.tickets>0; });
     if(!shown.length) html += '<tr><td colspan="8" class="empty-state">Aucun ticket sur cette période.</td></tr>';
     shown.forEach(function(r){
@@ -1827,6 +2074,168 @@ async function exportPlatsPDF(){
   await saveBlobFile(doc.output('blob'), 'Cantine_OMA_Plats_'+platsFileLabel(sel)+'.pdf', 'PDF téléchargé.', "Échec de l'export PDF.");
 }
 
+/* ============================== filtres de colonnes (type Excel) ============================== */
+var ftPop = null, ftDeferred = false;
+ui.ft = {};
+function ftState(key){ return ui.ft[key] || (ui.ft[key] = {ex:{}, sort:null}); }
+function ftNum(txt){
+  var t = String(txt).replace(/[\s  ]/g,'').replace(/FCFA|CFA|F|%/gi,'').replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+}
+function ftCellValue(td){
+  var sel = td.querySelector('select');
+  if(sel) return sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text.trim() : '';
+  var cb = td.querySelector('input[type=checkbox]'); if(cb) return cb.checked ? 'Oui' : 'Non';
+  var inp = td.querySelector('input'); if(inp) return String(inp.value).trim();
+  var og = td.querySelector('.order-cell-group');
+  if(og){ var b = og.querySelector('.sel-menu1,.sel-menu2,.sel-aucun'); return b ? b.textContent.trim() : '–'; }
+  return td.textContent.replace(/\s+/g,' ').trim();
+}
+function ftCompare(x, y){
+  var nx = ftNum(x), ny = ftNum(y);
+  if(!isNaN(nx) && !isNaN(ny)) return nx-ny;
+  return String(x).localeCompare(String(y), 'fr', {numeric:true, sensitivity:'base'});
+}
+function ftClose(){
+  if(ftPop){ ftPop.remove(); ftPop = null; }
+  if(ftDeferred){ ftDeferred = false; scheduleRender(); }
+}
+function enhanceTables(root){
+  if(ftPop){ ftPop.remove(); ftPop = null; }
+  ftDeferred = false;
+  root.querySelectorAll('table[data-ft]').forEach(function(tbl){
+    var heads = tbl.querySelectorAll('thead tr:last-child th');
+    var tbody = tbl.tBodies[0];
+    if(!heads.length || !tbody) return;
+    var n = heads.length;
+    var rows = Array.prototype.filter.call(tbody.rows, function(r){
+      return r.cells.length===n && !r.classList.contains('total-row') && !r.querySelector('.empty-state');
+    });
+    if(!rows.length) return;
+    rows.forEach(function(r,i){ r._oi = i; r._vals = Array.prototype.map.call(r.cells, ftCellValue); });
+    var totalRow = tbl.querySelector('tr.total-row');
+    var anchor = (totalRow && totalRow.parentNode===tbody) ? totalRow : null;
+    var wrap = tbl.closest('.table-wrap') || tbl;
+    var bar = document.createElement('div'); bar.className = 'ft-bar'; bar.style.display = 'none';
+    wrap.parentNode.insertBefore(bar, wrap);
+    tbl._ft = {rows:rows, n:n, tbody:tbody, totalRow:totalRow, anchor:anchor, bar:bar, heads:heads};
+    heads.forEach(function(th, ci){
+      if(!th.textContent.trim()) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'ft-btn'; b.dataset.ftCol = ci; b.textContent = '▾';
+      b.setAttribute('aria-label', 'Filtrer la colonne ' + th.textContent.trim()); b.title = 'Filtrer / trier';
+      th.appendChild(b);
+    });
+    ftApply(tbl);
+  });
+}
+function ftApply(tbl){
+  var F = tbl._ft, st = ftState(tbl.dataset.ft), rows = F.rows;
+  var exCols = Object.keys(st.ex).filter(function(c){ return st.ex[c] && st.ex[c].length; });
+  var vis = [];
+  rows.forEach(function(r){
+    var ok = exCols.every(function(c){ return st.ex[c].indexOf(r._vals[c])===-1; });
+    r.style.display = ok ? '' : 'none';
+    if(ok) vis.push(r);
+  });
+  var sorted = rows.slice();
+  if(st.sort){
+    var sc = st.sort.col, dir = st.sort.dir==='desc' ? -1 : 1;
+    sorted.sort(function(a,b){ return dir*ftCompare(a._vals[sc], b._vals[sc]) || (a._oi-b._oi); });
+  } else { sorted.sort(function(a,b){ return a._oi-b._oi; }); }
+  sorted.forEach(function(r){ F.tbody.insertBefore(r, F.anchor); });
+  F.heads.forEach(function(th, ci){
+    th.classList.toggle('ft-on', !!(st.ex[ci] && st.ex[ci].length) || !!(st.sort && st.sort.col===ci));
+  });
+  var active = exCols.length>0 || !!st.sort;
+  F.bar.style.display = active ? '' : 'none';
+  F.bar.innerHTML = active ? '<span><strong>'+vis.length+'</strong> ligne(s) affichée(s) sur '+rows.length+'</span><button type="button" class="ft-clear">Effacer les filtres et le tri</button>' : '';
+  var tr = F.totalRow;
+  if(tr && !tbl.hasAttribute('data-ft-keeptotal')){
+    if(!tr._orig) tr._orig = Array.prototype.map.call(tr.cells, function(c){ return c.textContent; });
+    var filtered = exCols.length>0, col = 0;
+    Array.prototype.forEach.call(tr.cells, function(td, i){
+      var idx = col; col += td.colSpan || 1;
+      var o = tr._orig[i];
+      if(!filtered){ td.textContent = o; return; }
+      if(i===0){ td.textContent = o+' (filtré)'; return; }
+      if(!/\d/.test(o)) return;
+      var sum = 0, ok = true;
+      vis.forEach(function(r){ var v = ftNum(r._vals[idx]); if(isNaN(v)) ok = false; else sum += v; });
+      td.textContent = ok ? (/CFA/.test(o) ? fmtCFA(sum) : fmtNum(sum)) : '';
+    });
+  }
+}
+function ftOpen(btn){
+  var tbl = btn.closest('table'), ci = parseInt(btn.dataset.ftCol,10);
+  var F = tbl._ft; if(!F) return;
+  var st = ftState(tbl.dataset.ft);
+  var wasSame = ftPop && ftPop._btn===btn;
+  if(ftPop){ ftPop.remove(); ftPop = null; }
+  if(wasSame){ if(ftDeferred){ ftDeferred=false; scheduleRender(); } return; }
+  var counts = {};
+  F.rows.forEach(function(r){ var v = r._vals[ci]; counts[v] = (counts[v]||0)+1; });
+  var list = Object.keys(counts).sort(ftCompare);
+  var title = btn.closest('th').textContent.replace('▾','').trim();
+  var pop = document.createElement('div'); pop.className = 'ft-pop'; pop._btn = btn;
+  pop.innerHTML = '<div class="ft-title">'+esc(title)+'</div>'+
+    '<div class="ft-row"><button type="button" data-ft-sort="asc">↑ Trier A→Z</button><button type="button" data-ft-sort="desc">↓ Trier Z→A</button></div>'+
+    '<input type="search" placeholder="Rechercher…" aria-label="Rechercher dans la liste">'+
+    '<div class="ft-row" style="margin-top:6px"><button type="button" data-ft-all="1">Tout cocher</button><button type="button" data-ft-all="0">Tout décocher</button></div>'+
+    '<div class="ft-list">'+list.slice(0,500).map(function(v,i){
+      var checked = (st.ex[ci]||[]).indexOf(v)===-1;
+      return '<label data-v="'+esc(v.toLowerCase())+'"><input type="checkbox" data-i="'+i+'"'+(checked?' checked':'')+'> <span>'+(v===''?'(vide)':esc(v))+'</span><span class="ft-n">'+counts[v]+'</span></label>';
+    }).join('')+(list.length>500?'<div class="note" style="padding:4px 6px">… '+(list.length-500)+' autre(s) valeur(s), utilisez la recherche.</div>':'')+'</div>'+
+    '<div class="ft-row"><button type="button" data-ft-reset="1">Effacer ce filtre</button></div>';
+  document.body.appendChild(pop); ftPop = pop;
+  var shown = list.slice(0,500);
+  function syncSort(){
+    pop.querySelectorAll('[data-ft-sort]').forEach(function(b){ b.classList.toggle('on', !!(st.sort && st.sort.col===ci && st.sort.dir===b.dataset.ftSort)); });
+  }
+  function setEx(){
+    var ex = [];
+    pop.querySelectorAll('.ft-list input[type=checkbox]').forEach(function(c){ if(!c.checked) ex.push(shown[parseInt(c.dataset.i,10)]); });
+    var hidden = (st.ex[ci]||[]).filter(function(v){ return shown.indexOf(v)===-1; });
+    st.ex[ci] = ex.concat(hidden);
+    ftApply(tbl);
+  }
+  syncSort();
+  pop.addEventListener('click', function(e){
+    var t = e.target.closest('button'); if(!t) return;
+    if(t.dataset.ftSort){ st.sort = {col:ci, dir:t.dataset.ftSort}; syncSort(); ftApply(tbl); }
+    else if(t.dataset.ftAll!==undefined){
+      pop.querySelectorAll('.ft-list label').forEach(function(l){ if(l.style.display!=='none') l.querySelector('input').checked = t.dataset.ftAll==='1'; });
+      setEx();
+    } else if(t.dataset.ftReset){
+      st.ex[ci] = []; pop.querySelectorAll('.ft-list input').forEach(function(c){ c.checked = true; });
+      if(st.sort && st.sort.col===ci) st.sort = null;
+      syncSort(); ftApply(tbl);
+    }
+  });
+  pop.addEventListener('change', function(e){ if(e.target.matches('.ft-list input[type=checkbox]')) setEx(); });
+  pop.addEventListener('input', function(e){
+    if(!e.target.matches('input[type=search]')) return;
+    var q = e.target.value.trim().toLowerCase();
+    pop.querySelectorAll('.ft-list label').forEach(function(l){ l.style.display = (!q || l.dataset.v.indexOf(q)!==-1) ? '' : 'none'; });
+  });
+  var r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 284)) + 'px';
+  pop.style.top = Math.min(r.bottom + 4, Math.max(8, window.innerHeight - 120)) + 'px';
+  var si = pop.querySelector('input[type=search]'); if(si && window.innerWidth>700) si.focus();
+}
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.ft-btn');
+  if(b){ e.preventDefault(); ftOpen(b); return; }
+  var clr = e.target.closest('.ft-clear');
+  if(clr){
+    var wrap = clr.closest('.ft-bar').nextElementSibling, tbl = wrap && (wrap.matches('table') ? wrap : wrap.querySelector('table'));
+    if(tbl && tbl._ft){ var st = ftState(tbl.dataset.ft); st.ex = {}; st.sort = null; ftApply(tbl); }
+    return;
+  }
+  if(ftPop && !e.target.closest('.ft-pop')){ ftClose(); }
+});
+document.addEventListener('keydown', function(e){ if(e.key==='Escape' && ftPop) ftClose(); });
+
 /* ============================== routing ============================== */
 function route(){
   if(!db){ renderNoDb(); return; }
@@ -1853,6 +2262,7 @@ function route(){
   else if(view==='tarifs') content = renderTarifsView();
   else content = renderRapports();
   el.innerHTML = banner+content;
+  enhanceTables(el);
 }
 window.addEventListener('hashchange', route);
 
@@ -1907,6 +2317,10 @@ document.addEventListener('click', function(e){
     exportPlatsPDF();
   } else if(action==='plats-emp'){
     ui.platsEmp = t.dataset.emp || ''; scheduleRender();
+  } else if(action==='menus-section'){
+    ui.menusSection = t.dataset.section || 'saisie'; scheduleRender();
+  } else if(action==='menu-goto'){
+    ui.menusWeek = t.dataset.week; ui.menusSection = 'saisie'; scheduleRender();
   } else if(action==='menu-copy'){
     var srcSel = document.getElementById('menu-copy-src'), mform = document.getElementById('menu-form');
     if(srcSel && mform){
@@ -1924,10 +2338,12 @@ document.addEventListener('change', function(e){
   if(action==='select-saisie-week'){ ui.saisieWeek = t.value; scheduleRender(); }
   else if(action==='saisie-search'){ ui.saisieSearch = t.value; scheduleRender(); }
   else if(action==='employes-search'){ ui.employesSearch = t.value; scheduleRender(); }
-  else if(action==='employes-toggle-inactive'){ ui.employesShowInactive = t.checked; scheduleRender(); }
+  else if(action==='employes-status'){ ui.employesStatus = t.value; scheduleRender(); }
+  else if(action==='set-statut'){ setEmployeeStatut(t.dataset.emp, t.value==='actif'); }
+  else if(action==='set-date-entree'){ setEmployeeDate(t.dataset.emp, 'dateEntree', t.value); }
+  else if(action==='set-date-sortie'){ setEmployeeDate(t.dataset.emp, 'dateSortie', t.value); }
   else if(action==='set-groupe'){ updateEmployee(t.dataset.emp, {groupe:t.value}); }
   else if(action==='set-entite'){ updateEmployee(t.dataset.emp, {entite:t.value}); }
-  else if(action==='toggle-actif'){ updateEmployee(t.dataset.emp, {actif:t.checked}); }
   else if(action==='suppl-week-filter'){ ui.supplWeek = t.value; scheduleRender(); }
   else if(action==='set-suppl-categorie'){ updateSupplement(t.dataset.id, {categorie:t.value||null}); }
   else if(action==='set-suppl-qte'){ updateSupplement(t.dataset.id, {quantite: Math.max(1, parseInt(t.value,10)||1)}); }
@@ -1971,7 +2387,16 @@ document.addEventListener('submit', function(e){
     if(form.emp.value){ setPermanence(form.dataset.week, form.dataset.day, form.emp.value, true); }
   } else if(action==='add-employee'){
     var nom = form.nom.value.trim(), groupe = form.groupe.value, entite = form.entite.value;
-    if(nom){ addEmployee(nom, groupe, entite).then(function(){ form.reset(); }); }
+    if(nom){ addEmployee(nom, groupe, entite, form.dateEntree.value).then(function(ok){ if(ok) form.reset(); }); }
+  } else if(action==='bulk-add-employees'){
+    if(form.liste.value.trim()){ bulkAddEmployees(form.liste.value, form.groupe.value, form.entite.value, form.dateEntree.value).then(function(){ form.liste.value=''; }); }
+  } else if(action==='unify-dishes'){
+    var keysU = (form.dataset.keys||'').split('|').filter(Boolean);
+    var canon = (form.autre.value||'').trim() || (form.querySelector('input[name=canon]:checked')||{}).value;
+    if(canon && keysU.length) rewriteDishes(keysU, canon);
+  } else if(action==='rename-dish'){
+    var toName = (form.to.value||'').trim();
+    if(toName){ var kk = form.dataset.key; var inv0 = dishInventory(); var tk = dishKey(toName); var ks=[kk]; if(inv0[tk] && tk!==kk) ks.push(tk); rewriteDishes(ks, toName).then(function(){ form.reset(); }); }
   } else if(action==='add-groupe'){
     var gnom = form.nom.value.trim();
     if(gnom){ addGroupe(gnom).then(function(){ form.reset(); }); }
