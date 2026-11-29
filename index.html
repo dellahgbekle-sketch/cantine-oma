@@ -1156,6 +1156,72 @@ function renderEmployes(){
   return html;
 }
 
+
+/* ---- Suppléments : rattachement à une personne ---- */
+function supplSplitRaw(raw){
+  var m = String(raw||'').match(/^\s*(.*?)\s*\((.*)\)\s*$/);
+  return m ? {nom:m[1], article:m[2].trim()} : {nom:String(raw||'').trim(), article:''};
+}
+function nameKey(n){ return normWord(n).split(' ').filter(Boolean).sort().join(' '); }
+function findEmployeeByName(n){
+  var k = nameKey(n); if(!k) return null;
+  var ids = Object.keys(state.employees);
+  for(var i=0;i<ids.length;i++){ if(nameKey(state.employees[ids[i]].nom)===k) return ids[i]; }
+  /* nom partiel (« DA SILVA », « Bertin ») : accepté seulement s'il désigne une seule personne */
+  var words = k.split(' ').filter(function(w){ return w.length>1; }); if(!words.length) return null;
+  var hits = ids.filter(function(id){ var ew = ' '+nameKey(state.employees[id].nom)+' '; return words.every(function(w){ return ew.indexOf(' '+w+' ')!==-1; }); });
+  return hits.length===1 ? hits[0] : null;
+}
+function supplPerson(s){
+  if(s.employee && state.employees[s.employee]) return state.employees[s.employee].nom;
+  return s.nom || supplSplitRaw(s.raw).nom;
+}
+function supplArticle(s){ return s.article!=null && s.article!=='' ? s.article : supplSplitRaw(s.raw).article; }
+/* Catégorie la plus utilisée pour un article déjà saisi */
+function supplCategoryFor(article){
+  var k = normWord(article); if(!k) return null;
+  var cnt = {};
+  Object.keys(state.supplements).forEach(function(id){
+    var s = state.supplements[id]; if(!s.categorie) return;
+    if(normWord(supplArticle(s))===k) cnt[s.categorie] = (cnt[s.categorie]||0)+1;
+  });
+  var best=null; Object.keys(cnt).forEach(function(c){ if(!best || cnt[c]>cnt[best]) best=c; });
+  if(best) return best;
+  var cats = (state.tarifs && state.tarifs.supplementCategories) || [];
+  var hit = cats.filter(function(c){ var n = normWord(c.nom); return n && (n===k || k.indexOf(n)!==-1 || n.indexOf(k)!==-1); })[0];
+  return hit ? hit.id : null;
+}
+function knownArticles(){
+  var seen={}, out=[];
+  Object.keys(state.supplements).forEach(function(id){ var a = supplArticle(state.supplements[id]); var k = normWord(a); if(k && !seen[k]){ seen[k]=1; out.push(a); } });
+  return out.sort(function(a,b){ return a.localeCompare(b,'fr'); });
+}
+function currentWeekId(){
+  var t = todayISO(), ws = getSortedWeeks();
+  for(var i=0;i<ws.length;i++){ if(ws[i].debut<=t && t<=weekFin(ws[i])) return ws[i].id; }
+  return ws.length ? ws[ws.length-1].id : null;
+}
+function todayDayLabel(){ var d = new Date().getDay(); return DAY_LABELS[DAYS[(d+6)%7]]; }
+/* Anciens suppléments sans personne reliée, dont le nom correspond à quelqu'un du personnel */
+function supplLinkable(){
+  return Object.keys(state.supplements).filter(function(id){
+    var s = state.supplements[id]; if(s.employee) return false;
+    return !!findEmployeeByName(supplSplitRaw(s.raw).nom);
+  });
+}
+async function linkOldSupplements(){
+  if(readOnly){ toast('Lecture seule : modification impossible.', 'bad'); return; }
+  var ids = supplLinkable(), n=0;
+  try{
+    for(var i=0;i<ids.length;i++){
+      var s = state.supplements[ids[i]], sp = supplSplitRaw(s.raw);
+      await db.doc('supplements/'+ids[i]).update({employee: findEmployeeByName(sp.nom), article: sp.article});
+      n++;
+    }
+    toast(n+' supplément(s) relié(s) au personnel. Le texte d\'origine est conservé.');
+  }catch(err){ toast(dbErrMsg(err), 'bad'); }
+}
+
 /* ============================== render: supplements ============================== */
 function renderSupplementsView(){
   var weeks = getSortedWeeks();
@@ -1164,20 +1230,33 @@ function renderSupplementsView(){
 
   var all = Object.keys(state.supplements).map(function(id){ return Object.assign({id:id}, state.supplements[id]); });
   var filtered = ui.supplWeek==='Toutes' ? all : all.filter(function(s){return s.week===ui.supplWeek;});
-  filtered.sort(function(a,b){ return (a.week+a.day).localeCompare(b.week+b.day); });
+  var dayIdx = {}; DAYS.forEach(function(d,i){ dayIdx[DAY_LABELS[d]]=i; dayIdx[d]=i; });
+  filtered.sort(function(a,b){ return b.week.localeCompare(a.week) || ((dayIdx[a.day]||0)-(dayIdx[b.day]||0)) || supplPerson(a).localeCompare(supplPerson(b),'fr'); });
   var total = filtered.reduce(function(s,x){return s+supplementMontant(x);},0);
   var flaggedCount = filtered.filter(function(s){return !s.categorie;}).length;
 
   var html = '<div class="view-header"><div><h1>Suppléments</h1><p class="view-sub">Entrées, desserts et extras commandés en dehors des deux menus</p></div></div>';
 
-  html += '<div class="card"><h3 class="section-title">Ajouter un supplément</h3><form data-action="add-supplement" class="form-row">'+
-    '<div class="field"><label>Semaine</label><select name="week">'+weeks.map(function(w){return '<option value="'+w.id+'">'+esc(w.label)+'</option>';}).join('')+'</select></div>'+
-    '<div class="field"><label>Jour</label><select name="day">'+DAYS.map(function(d){return '<option value="'+DAY_LABELS[d]+'">'+DAY_LABELS[d]+'</option>';}).join('')+'</select></div>'+
-    '<div class="field"><label>Description</label><input type="text" name="raw" placeholder="Ex. KOFFI Ama (Dessert)" required style="min-width:220px"></div>'+
-    '<div class="field"><label>Catégorie</label><select name="categorie"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.nom)+' ('+fmtCFA(c.prix)+')</option>';}).join('')+'</select></div>'+
-    '<div class="field"><label>Qté</label><input type="number" name="quantite" value="1" min="1" style="width:64px"></div>'+
-    '<button class="btn btn-accent" type="submit">+ Ajouter</button>'+
+  var fWeek = (ui.supplFormWeek && state.weeks[ui.supplFormWeek]) ? ui.supplFormWeek : currentWeekId();
+  var fDay = ui.supplFormDay || todayDayLabel();
+  var actifs = sortEmployeeIds(activeEmployeeIds({weekIds: fWeek?[fWeek]:null}));
+  html += '<div class="card"><h3 class="section-title">Ajouter un supplément</h3><form data-action="add-supplement">'+
+    '<div class="form-row">'+
+      '<div class="field"><label>Semaine</label><select name="week" data-action="suppl-form-week">'+weeks.slice().reverse().map(function(w){return '<option value="'+w.id+'"'+(w.id===fWeek?' selected':'')+'>'+esc(w.label)+' · '+fmtDateShort(w.debut)+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><label>Jour</label><select name="day" data-action="suppl-form-day">'+DAYS.map(function(d){var l=DAY_LABELS[d]; return '<option value="'+l+'"'+(l===fDay?' selected':'')+'>'+l+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><label>Personne</label><input type="text" name="personne" list="suppl-emp-list" placeholder="Tapez un nom…" required autocomplete="off" style="min-width:220px"></div>'+
+      '<div class="field"><label>Supplément</label><input type="text" name="article" list="suppl-art-list" placeholder="Ex. Dessert, Jus, Poulet…" required autocomplete="off" data-action="suppl-article" style="min-width:180px"></div>'+
+      '<div class="field"><label>Catégorie (prix)</label><select name="categorie" style="max-width:220px"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.nom)+' · '+fmtCFA(c.prix)+'</option>';}).join('')+'</select></div>'+
+      '<div class="field"><label>Qté</label><input type="number" name="quantite" value="1" min="1" style="width:64px"></div>'+
+      '<button class="btn btn-accent" type="submit" style="align-self:flex-end">+ Ajouter</button>'+
+    '</div>'+
+    '<p class="note" style="margin-top:8px">La catégorie se remplit seule d\'après les saisies précédentes du même supplément. La semaine et le jour restent sélectionnés pour enchaîner les saisies.</p>'+
+    '<datalist id="suppl-emp-list">'+actifs.map(function(id){ return '<option value="'+esc(state.employees[id].nom)+'"></option>'; }).join('')+'</datalist>'+
+    '<datalist id="suppl-art-list">'+knownArticles().map(function(a){ return '<option value="'+esc(a)+'"></option>'; }).join('')+'</datalist>'+
   '</form></div>';
+  var nLink = supplLinkable().length;
+  if(nLink && !readOnly) html += '<div class="banner" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+nLink+' ancien(s) supplément(s) peuvent être reliés automatiquement à une personne du personnel (le texte d\'origine est conservé).'+
+    '<button class="btn btn-sm btn-accent" data-action="suppl-link-old" style="margin-left:auto">Relier maintenant</button></div>';
 
   html += '<div class="card"><div class="form-row" style="margin-bottom:10px">'+
     '<div class="field"><label>Période</label><select data-action="suppl-week-filter">'+weekOptions.map(function(w){
@@ -1191,18 +1270,19 @@ function renderSupplementsView(){
   if(!filtered.length){
     html += '<p class="empty-state">Aucun supplément sur cette période.</p>';
   } else {
-    html += '<div class="table-wrap"><table data-ft="suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Description</th><th>Catégorie</th><th>Qté</th><th>Montant</th><th></th></tr></thead><tbody>';
+    html += '<div class="table-wrap"><table data-ft="suppl"><thead><tr><th>Semaine</th><th>Jour</th><th>Personne</th><th>Supplément</th><th>Catégorie</th><th>Qté</th><th>Montant</th><th></th></tr></thead><tbody>';
     filtered.forEach(function(s){
       var montant = supplementMontant(s);
       html += '<tr'+(!s.categorie?' class="flag-row"':'')+'>'+
-        '<td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(s.day)+'</td><td>'+esc(s.raw)+'</td>'+
+        '<td>'+esc(weekLabelShort(s.week))+'</td><td>'+esc(DAY_LABELS[normWord(s.day)]||s.day)+'</td>'+
+        '<td>'+esc(supplPerson(s))+(s.employee?'':' <span class="note" title="Non relié à une personne du personnel">·&nbsp;non relié</span>')+'</td><td>'+esc(supplArticle(s)||'—')+'</td>'+
         '<td><select data-action="set-suppl-categorie" data-id="'+s.id+'"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===s.categorie?' selected':'')+'>'+esc(c.nom)+'</option>';}).join('')+'</select></td>'+
         '<td><input type="number" min="1" value="'+(s.quantite||1)+'" style="width:56px" data-action="set-suppl-qte" data-id="'+s.id+'"></td>'+
         '<td class="tabular">'+fmtCFA(montant)+'</td>'+
         '<td><button class="btn btn-sm btn-ghost btn-danger" data-action="delete-supplement" data-id="'+s.id+'">Suppr.</button></td>'+
       '</tr>';
     });
-    html += '</tbody><tfoot><tr class="total-row"><td colspan="5">Total</td><td class="tabular">'+fmtCFA(total)+'</td><td></td></tr></tfoot></table></div>';
+    html += '</tbody><tfoot><tr class="total-row"><td colspan="6">Total</td><td class="tabular">'+fmtCFA(total)+'</td><td></td></tr></tfoot></table></div>';
   }
   html += '</div>';
   return html;
@@ -1578,7 +1658,7 @@ function recapData(weekId){
     var emp = state.employees[o.employee]; if(!emp) return;
     DAYS.forEach(function(d){ if(o[d]==='menu1' || o[d]==='menu2') by[d][o[d]].push(splitName(emp.nom)); });
   });
-  supplementsInWeeks([weekId]).forEach(function(s){ if(by[s.day]) by[s.day].suppl.push(String(s.raw||'')); });
+  supplementsInWeeks([weekId]).forEach(function(s){ var dk = normWord(s.day); if(by[dk]) by[dk].suppl.push(String(s.raw||'')); });
   var sorter = function(a,b){ return a.nom.localeCompare(b.nom,'fr') || a.prenom.localeCompare(b.prenom,'fr'); };
   var days = [], tot = {m1:0, m2:0, s:0};
   DAYS.forEach(function(d){
@@ -2495,6 +2575,8 @@ document.addEventListener('click', function(e){
     ui.saisieGroup = t.dataset.group; scheduleRender();
   } else if(action==='employes-group-filter'){
     ui.employesGroup = t.dataset.group; scheduleRender();
+  } else if(action==='suppl-link-old'){
+    linkOldSupplements();
   } else if(action==='delete-supplement'){
     deleteSupplement(t.dataset.id);
   } else if(action==='add-categorie-row'){
@@ -2581,6 +2663,9 @@ document.addEventListener('change', function(e){
   else if(action==='set-date-sortie'){ setEmployeeDate(t.dataset.emp, 'dateSortie', t.value); }
   else if(action==='set-groupe'){ updateEmployee(t.dataset.emp, {groupe:t.value}); }
   else if(action==='set-entite'){ updateEmployee(t.dataset.emp, {entite:t.value}); }
+  else if(action==='suppl-form-week'){ ui.supplFormWeek = t.value; scheduleRender(); }
+  else if(action==='suppl-form-day'){ ui.supplFormDay = t.value; }
+  else if(action==='suppl-article'){ var cid = supplCategoryFor(t.value); var cs = t.form && t.form.categorie; if(cid && cs && !cs.value) cs.value = cid; }
   else if(action==='suppl-week-filter'){ ui.supplWeek = t.value; scheduleRender(); }
   else if(action==='set-suppl-categorie'){ updateSupplement(t.dataset.id, {categorie:t.value||null}); }
   else if(action==='set-suppl-qte'){ updateSupplement(t.dataset.id, {quantite: Math.max(1, parseInt(t.value,10)||1)}); }
@@ -2598,6 +2683,7 @@ document.addEventListener('change', function(e){
   else if(action==='plats-emp-select'){ ui.platsEmp = t.value; scheduleRender(); }
 });
 document.addEventListener('input', function(e){
+  if(e.target.matches('[data-action="suppl-article"]')){ var cid = supplCategoryFor(e.target.value); var cs = e.target.form && e.target.form.categorie; if(cid && cs) cs.value = cid; }
   if(e.target.matches('[data-action="saisie-search"]')){ ui.saisieSearch = e.target.value; }
   if(e.target.matches('[data-action="employes-search"]')){ ui.employesSearch = e.target.value; }
 });
@@ -2646,8 +2732,18 @@ document.addEventListener('submit', function(e){
     var gnom = form.nom.value.trim();
     if(gnom){ addGroupe(gnom).then(function(){ form.reset(); }); }
   } else if(action==='add-supplement'){
-    var data = {week:form.week.value, day:form.day.value, raw:form.raw.value.trim(), categorie: form.categorie.value||null, quantite: Math.max(1, parseInt(form.quantite.value,10)||1)};
-    if(data.raw){ addSupplement(data).then(function(){ form.reset(); }); }
+    var pers = form.personne.value.trim(), art = form.article.value.trim();
+    if(pers && art){
+      var empId = findEmployeeByName(pers);
+      var data = {week:form.week.value, day:form.day.value, raw:(empId?state.employees[empId].nom:pers)+' ('+art+')', article:art, employee:empId||null, categorie: form.categorie.value||null, quantite: Math.max(1, parseInt(form.quantite.value,10)||1)};
+      if(!empId) data.nom = pers;
+      ui.supplFormWeek = form.week.value; ui.supplFormDay = form.day.value;
+      addSupplement(data).then(function(){
+        if(!empId) toast('« '+pers+' » ne figure pas dans le personnel : supplément enregistré sans lien. Ajoutez la personne dans Personnel si besoin.');
+        form.personne.value=''; form.article.value=''; form.quantite.value='1'; form.categorie.value='';
+        setTimeout(function(){ var f=document.querySelector('form[data-action=add-supplement] input[name=personne]'); if(f) f.focus(); }, 50);
+      });
+    }
   } else if(action==='save-tarifs'){
     var plein = parseFloat(document.getElementById('tarif-plein').value)||0;
     var employe = parseFloat(document.getElementById('tarif-employe').value)||0;
