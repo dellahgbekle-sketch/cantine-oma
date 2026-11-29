@@ -189,6 +189,15 @@ label{ font-size:12px; color:var(--fg-muted); font-weight:600; display:block; ma
 .hbar-label{ line-height:1.3; overflow-wrap:anywhere; }
 .hbar-track{ background:var(--surface-2); border-radius:5px; height:12px; overflow:hidden; }
 .hbar-fill{ height:100%; border-radius:5px; background:var(--accent); }
+.seg{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
+.seg button{ border:1px solid var(--border); background:var(--surface); color:var(--fg-muted); padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; }
+.seg button.active{ background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+table.recap{ border-collapse:collapse; width:100%; min-width:560px; }
+table.recap th, table.recap td{ border:1px solid var(--border); padding:4px 8px; text-align:left; }
+table.recap thead th{ background:var(--surface-2); text-align:center; font-weight:700; }
+table.recap td.rc-day{ background:var(--surface-2); font-weight:700; vertical-align:top; width:92px; }
+table.recap td.rc-count{ background:var(--accent-soft); color:var(--accent); font-weight:700; text-align:center; }
+table.recap td.rc-name{ white-space:nowrap; }
 .hbar-fill.m1{ background:var(--menu1); } .hbar-fill.m2{ background:var(--menu2); }
 .hbar-val{ text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
 .dish-cell{ white-space:normal !important; min-width:120px; max-width:220px; font-size:12px; line-height:1.3; vertical-align:top; }
@@ -213,7 +222,6 @@ details.card > summary{ cursor:pointer; font-weight:700; font-size:14.5px; }
       <a href="#dashboard" data-tab="dashboard">Tableau de bord</a>
       <a href="#saisie" data-tab="saisie">Saisie</a>
       <a href="#menus" data-tab="menus">Menus</a>
-      <a href="#plats" data-tab="plats">Plats</a>
       <a href="#employes" data-tab="employes">Employés</a>
       <a href="#supplements" data-tab="supplements">Suppléments</a>
       <a href="#tarifs" data-tab="tarifs">Tarifs</a>
@@ -308,7 +316,7 @@ var ui = {
   employesGroup:'Tous', employesSearch:'', employesShowInactive:false,
   supplWeek:'Toutes',
   rapportsPeriod:null, rapportsGroup:'Tous',
-  menusWeek:null, platsPeriod:'all', platsGroup:'Tous', platsEmp:''
+  menusWeek:null, platsPeriod:'all', platsGroup:'Tous', platsEmp:'', rapportsSection:'conso', recapWeek:null
 };
 
 function allEmployeeGroups(){
@@ -1158,7 +1166,7 @@ async function addUser(email, role){
 }
 
 /* ============================== render: rapports ============================== */
-function renderRapports(){
+function renderRapportsConso(){
   var cycles = getCycles();
   var weeks = getSortedWeeks();
   if(!weeks.length){
@@ -1185,7 +1193,7 @@ function renderRapports(){
   var suppl = supplementsInWeeks(weekIds);
   var supplTotal = suppl.reduce(function(s,x){return s+supplementMontant(x);},0);
 
-  var html = '<div class="view-header"><div><h1>Rapports</h1><p class="view-sub">Consolidation des tickets, prête pour justifier la facture du traiteur</p></div></div>';
+  var html = '';
 
   html += '<div class="card"><div class="form-row">'+
     '<div class="field"><label>Période</label><select data-action="rapports-period">'+periodOptions.map(function(o){return '<option value="'+o.id+'"'+(o.id===ui.rapportsPeriod?' selected':'')+'>'+esc(o.label)+'</option>';}).join('')+'</select></div>'+
@@ -1237,7 +1245,203 @@ function renderRapports(){
     html += '<tr class="total-row"><td colspan="4">Total suppléments</td><td class="tabular">'+fmtCFA(supplTotal)+'</td></tr></tbody></table></div>';
   }
   html += '</div>';
+
+  var pl = computePlats(weekIds, groupFilter);
+  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">Plats les plus choisis — '+esc(periodLabel)+'</h3>';
+  if(!pl.list.length){ html += '<p class="note">Aucun plat relié aux tickets sur cette période (menus non saisis).</p>'; }
+  else {
+    html += legendHTML([{color:'var(--menu1)',label:'Plat de Menu 1'},{color:'var(--menu2)',label:'Plat de Menu 2'}])+hbarsHTML(pl.list.slice(0,8), pl.list[0].total)+
+      '<p class="note" style="margin-top:8px">'+pl.totKnown+' ticket(s) sur '+pl.totTickets+' reliés à un plat. <button class="btn btn-sm" data-action="rapports-section" data-section="plats">Voir le détail par plat et par personne</button></p>';
+  }
+  html += '</div>';
   return html;
+}
+function renderRapports(){
+  var head = '<div class="view-header"><div><h1>Rapports</h1><p class="view-sub">Consolidation des tickets, récapitulatif des commandes de la semaine et plats les plus choisis</p></div></div>';
+  if(!getSortedWeeks().length) return head+'<div class="empty-state">Aucune donnée disponible pour l\'instant.</div>';
+  var sec = ui.rapportsSection || 'conso';
+  var tabs = [['conso','Consolidation'],['recap','Récap hebdomadaire'],['plats','Plats']];
+  var seg = '<div class="seg">'+tabs.map(function(t){ return '<button type="button" data-action="rapports-section" data-section="'+t[0]+'" class="'+(t[0]===sec?'active':'')+'">'+t[1]+'</button>'; }).join('')+'</div>';
+  var body = sec==='recap' ? renderRecap() : sec==='plats' ? renderPlats(true) : renderRapportsConso();
+  return head+seg+body;
+}
+
+/* ============================== récap hebdomadaire des commandes ============================== */
+function titleCaseName(s){ return s.toLowerCase().replace(/(^|[\s-])([a-zà-ÿ])/g, function(m,a,b){ return a+b.toUpperCase(); }); }
+function isUpperWord(w){ return w===w.toUpperCase() && w!==w.toLowerCase(); }
+/* « AGBO Komla » -> {nom:'AGBO', prenom:'Komla'} ; « DA SILVA Rui » -> {nom:'DA SILVA', prenom:'Rui'} */
+function splitName(full){
+  var t = String(full||'').trim().split(/\s+/).filter(Boolean);
+  if(!t.length) return {nom:'', prenom:''};
+  if(t.length===1) return {nom:t[0], prenom:''};
+  var i=0; while(i<t.length-1 && isUpperWord(t[i])) i++;
+  if(i===0) i=1;
+  var prenom = t.slice(i).join(' ');
+  if(isUpperWord(prenom)) prenom = titleCaseName(prenom);
+  return {nom:t.slice(0,i).join(' '), prenom:prenom};
+}
+function recapData(weekId){
+  var w = state.weeks[weekId];
+  var by = {}; DAYS.forEach(function(d){ by[d] = {menu1:[], menu2:[], suppl:[]}; });
+  Object.keys(state.orders).forEach(function(k){
+    var o = state.orders[k]; if(o.week!==weekId) return;
+    var emp = state.employees[o.employee]; if(!emp) return;
+    DAYS.forEach(function(d){ if(o[d]==='menu1' || o[d]==='menu2') by[d][o[d]].push(splitName(emp.nom)); });
+  });
+  supplementsInWeeks([weekId]).forEach(function(s){ if(by[s.day]) by[s.day].suppl.push(String(s.raw||'')); });
+  var sorter = function(a,b){ return a.nom.localeCompare(b.nom,'fr') || a.prenom.localeCompare(b.prenom,'fr'); };
+  var days = [], tot = {m1:0, m2:0, s:0};
+  DAYS.forEach(function(d){
+    var D = by[d]; D.menu1.sort(sorter); D.menu2.sort(sorter);
+    if(WEEKEND.indexOf(d)!==-1 && !(D.menu1.length||D.menu2.length||D.suppl.length)) return;
+    days.push({day:d, label:DAY_LABELS[d], menu1:D.menu1, menu2:D.menu2, suppl:D.suppl, n:Math.max(1, D.menu1.length, D.menu2.length, D.suppl.length)});
+    tot.m1+=D.menu1.length; tot.m2+=D.menu2.length; tot.s+=D.suppl.length;
+  });
+  return {week:w, id:weekId, title:'Recap commandes du week '+w.numero+'_'+w.annee, days:days, tot:tot};
+}
+function currentRecapWeek(){
+  var weeks = getSortedWeeks();
+  if(!ui.recapWeek || !state.weeks[ui.recapWeek]) ui.recapWeek = weeks[weeks.length-1].id;
+  return ui.recapWeek;
+}
+function renderRecap(){
+  var weeks = getSortedWeeks().slice().reverse();
+  var wid = currentRecapWeek();
+  var R = recapData(wid);
+  var html = '<div class="card"><div class="form-row">'+
+    '<div class="field"><label>Semaine</label><select data-action="recap-week">'+weeks.map(function(w){ return '<option value="'+w.id+'"'+(w.id===wid?' selected':'')+'>'+esc(w.label+' · '+fmtDateShort(w.debut))+'</option>'; }).join('')+'</select></div>'+
+    '<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-action="export-recap-excel">⬇ Excel (cette semaine)</button><button class="btn" data-action="export-recap-excel-all">⬇ Excel (toutes les semaines)</button><button class="btn" data-action="export-recap-pdf">⬇ PDF</button></div>'+
+  '</div></div>';
+  html += '<div class="grid grid-kpi" style="margin-top:14px">'+
+    '<div class="kpi-tile"><div class="kpi-label">Menu 1</div><div class="kpi-value tabular">'+R.tot.m1+'</div></div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Menu 2</div><div class="kpi-value tabular">'+R.tot.m2+'</div></div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Suppléments</div><div class="kpi-value tabular">'+R.tot.s+'</div></div>'+
+    '<div class="kpi-tile"><div class="kpi-label">Tickets</div><div class="kpi-value tabular">'+(R.tot.m1+R.tot.m2)+'</div></div>'+
+  '</div>';
+  html += '<div class="card" style="margin-top:14px"><h3 class="section-title">'+esc(R.title)+'</h3><p class="note" style="margin-bottom:8px">'+esc(weekFullLabel(wid))+'</p>'+
+    '<div class="table-wrap"><table class="recap"><thead><tr><th></th><th colspan="2">Menu 1</th><th colspan="2">Menu 2</th><th>Suppléments</th></tr></thead><tbody>';
+  R.days.forEach(function(D){
+    html += '<tr><td class="rc-day" rowspan="'+(D.n+1)+'">'+esc(D.label)+'</td><td class="rc-count" colspan="2">'+D.menu1.length+'</td><td class="rc-count" colspan="2">'+D.menu2.length+'</td><td class="rc-count">'+D.suppl.length+'</td></tr>';
+    for(var i=0;i<D.n;i++){
+      var a=D.menu1[i], b=D.menu2[i];
+      html += '<tr><td class="rc-name">'+(a?esc(a.nom):'')+'</td><td class="rc-name">'+(a?esc(a.prenom):'')+'</td><td class="rc-name">'+(b?esc(b.nom):'')+'</td><td class="rc-name">'+(b?esc(b.prenom):'')+'</td><td>'+(D.suppl[i]!==undefined?esc(D.suppl[i]):'')+'</td></tr>';
+    }
+  });
+  html += '</tbody></table></div></div>';
+  return html;
+}
+/* Tableau à plat du récap (utilisé par l'Excel de secours) + repères de mise en forme */
+function recapGrid(R){
+  var rows = [[R.title,'','','','',''], [], ['', 'Menu 1','', 'Menu 2','', 'Suppléments']];
+  var merges = [{s:{r:0,c:0},e:{r:0,c:5}}, {s:{r:2,c:1},e:{r:2,c:2}}, {s:{r:2,c:3},e:{r:2,c:4}}];
+  var blocks = [];
+  R.days.forEach(function(D){
+    var start = rows.length;
+    rows.push([D.label, D.menu1.length,'', D.menu2.length,'', D.suppl.length]);
+    merges.push({s:{r:start,c:1},e:{r:start,c:2}}, {s:{r:start,c:3},e:{r:start,c:4}});
+    for(var i=0;i<D.n;i++){
+      var a=D.menu1[i], b=D.menu2[i];
+      rows.push(['', a?a.nom:'', a?a.prenom:'', b?b.nom:'', b?b.prenom:'', D.suppl[i]!==undefined?D.suppl[i]:'']);
+    }
+    rows.push(['','','','','','']);
+    merges.push({s:{r:start,c:0},e:{r:rows.length-1,c:0}});
+    blocks.push({start:start, end:rows.length-1});
+  });
+  return {rows:rows, merges:merges, blocks:blocks};
+}
+function loadExcelJS(){
+  if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return new Promise(function(resolve, reject){
+    var sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    sc.onload = function(){ window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('exceljs')); };
+    sc.onerror = function(){ reject(new Error('exceljs')); };
+    document.head.appendChild(sc);
+  });
+}
+function recapSheetName(R){ return 'W'+R.week.numero+'_'+R.week.annee; }
+function fillRecapSheetExcelJS(ws, R){
+  var G = recapGrid(R);
+  var GREY='FFD9D9D9', GREEN='FFE2EFDA', LINE={style:'thin', color:{argb:'FFBFBFBF'}};
+  var border = {top:LINE, left:LINE, bottom:LINE, right:LINE};
+  ws.columns = [{width:14},{width:17},{width:17},{width:17},{width:17},{width:42}];
+  G.rows.forEach(function(r){ ws.addRow(r); });
+  G.merges.forEach(function(m){ ws.mergeCells(m.s.r+1, m.s.c+1, m.e.r+1, m.e.c+1); });
+  var t = ws.getCell(1,1); t.font={bold:true, size:12}; t.alignment={horizontal:'center', vertical:'middle'}; t.fill={type:'pattern', pattern:'solid', fgColor:{argb:GREEN}};
+  for(var c=1;c<=6;c++){ ws.getCell(1,c).border=border; }
+  ws.getRow(1).height = 22;
+  for(c=1;c<=6;c++){ var h=ws.getCell(3,c); h.font={bold:true}; h.alignment={horizontal:'center', vertical:'middle'}; h.fill={type:'pattern', pattern:'solid', fgColor:{argb:GREY}}; h.border=border; }
+  G.blocks.forEach(function(B){
+    for(var r=B.start+1; r<=B.end+1; r++){
+      for(var c2=1;c2<=6;c2++){ var cell = ws.getCell(r,c2); cell.border = border; if(r>B.start+1) cell.alignment={vertical:'middle'}; }
+    }
+    var d = ws.getCell(B.start+1,1); d.value = ws.getCell(B.start+1,1).value; d.font={bold:true}; d.alignment={vertical:'top', horizontal:'left'}; d.fill={type:'pattern', pattern:'solid', fgColor:{argb:GREY}};
+    for(var c3=2;c3<=6;c3++){ var k=ws.getCell(B.start+1,c3); k.font={bold:true}; k.alignment={horizontal:'center', vertical:'middle'}; k.fill={type:'pattern', pattern:'solid', fgColor:{argb:GREEN}}; }
+  });
+  ws.pageSetup = {paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0};
+}
+async function buildRecapWorkbook(weekIds){
+  var ExcelJS = await loadExcelJS();
+  var wb = new ExcelJS.Workbook();
+  weekIds.forEach(function(wid){
+    var R = recapData(wid);
+    fillRecapSheetExcelJS(wb.addWorksheet(recapSheetName(R)), R);
+  });
+  var buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function buildRecapWorkbookPlain(weekIds){
+  var wb = XLSX.utils.book_new();
+  weekIds.forEach(function(wid){
+    var R = recapData(wid), G = recapGrid(R);
+    var ws = XLSX.utils.aoa_to_sheet(G.rows);
+    ws['!merges'] = G.merges; ws['!cols'] = [{wch:14},{wch:17},{wch:17},{wch:17},{wch:17},{wch:42}];
+    XLSX.utils.book_append_sheet(wb, ws, recapSheetName(R));
+  });
+  var arr = XLSX.write(wb, {type:'array', bookType:'xlsx'});
+  return new Blob([arr], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+async function exportRecapExcel(all){
+  var weeks = getSortedWeeks();
+  var ids = all ? weeks.map(function(w){return w.id;}) : [currentRecapWeek()];
+  var blob, plain=false;
+  try{ blob = await buildRecapWorkbook(ids); }
+  catch(err){ blob = buildRecapWorkbookPlain(ids); plain = true; }
+  var name = all ? 'Cantine_OMA_Recap_commandes_toutes_semaines.xlsx' : 'Cantine_OMA_Recap_commandes_'+ids[0]+'.xlsx';
+  await saveBlobFile(blob, name, plain ? 'Excel téléchargé (mise en forme simplifiée : connexion requise pour les couleurs).' : 'Fichier Excel téléchargé.', "Échec de l'export Excel.");
+}
+async function exportRecapPDF(){
+  if(!window.jspdf){ toast('Librairie PDF indisponible.', 'bad'); return; }
+  var R = recapData(currentRecapWeek());
+  var doc = new window.jspdf.jsPDF({unit:'pt', format:'a4'});
+  doc.setFont('helvetica','bold'); doc.setFontSize(14);
+  doc.text(R.title, 40, 44);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  doc.text(weekFullLabel(R.id)+'    Généré le '+new Date().toLocaleDateString('fr-FR'), 40, 60);
+  var GREY=[217,217,217], GREEN=[226,239,218];
+  var body = [];
+  R.days.forEach(function(D){
+    body.push([
+      {content:D.label, rowSpan:D.n+1, styles:{fillColor:GREY, fontStyle:'bold', valign:'top'}},
+      {content:String(D.menu1.length), colSpan:2, styles:{fillColor:GREEN, fontStyle:'bold', halign:'center'}},
+      {content:String(D.menu2.length), colSpan:2, styles:{fillColor:GREEN, fontStyle:'bold', halign:'center'}},
+      {content:String(D.suppl.length), styles:{fillColor:GREEN, fontStyle:'bold', halign:'center'}}
+    ]);
+    for(var i=0;i<D.n;i++){
+      var a=D.menu1[i], b=D.menu2[i];
+      body.push([a?a.nom:'', a?a.prenom:'', b?b.nom:'', b?b.prenom:'', D.suppl[i]!==undefined?D.suppl[i]:'']);
+    }
+  });
+  doc.autoTable({
+    startY:72,
+    head:[[ '', {content:'Menu 1', colSpan:2, styles:{halign:'center'}}, {content:'Menu 2', colSpan:2, styles:{halign:'center'}}, {content:'Suppléments', styles:{halign:'center'}} ]],
+    body: body,
+    theme:'grid',
+    styles:{font:'helvetica', fontSize:8, cellPadding:3, lineColor:[191,191,191], lineWidth:0.4, textColor:[20,30,26]},
+    headStyles:{fillColor:GREY, textColor:[20,30,26], fontStyle:'bold'},
+    columnStyles:{0:{cellWidth:62}, 5:{cellWidth:150}}
+  });
+  await saveBlobFile(doc.output('blob'), 'Cantine_OMA_Recap_commandes_'+R.id+'.pdf', 'PDF téléchargé.', "Échec de l'export PDF.");
 }
 
 /* ============================== export: excel / pdf ============================== */
@@ -1288,6 +1492,22 @@ async function exportExcel(){
   var ws2 = XLSX.utils.aoa_to_sheet(aoa2);
   ws2['!cols']=[{wch:10},{wch:11},{wch:42},{wch:16},{wch:9},{wch:14}];
   XLSX.utils.book_append_sheet(wb, ws2, 'Suppléments');
+
+  var pl = computePlats(sel.weekIds, sel.groupFilter);
+  var aoaP = [['Rang','Plat','Menu 1','Menu 2','Total tickets','Nb personnes']];
+  pl.list.forEach(function(D,i){ aoaP.push([i+1, D.nom, D.m1, D.m2, D.total, D.nbPersons]); });
+  aoaP.push([]); aoaP.push(['','Tickets reliés à un plat', '', '', pl.totKnown+' / '+pl.totTickets]);
+  var wsP = XLSX.utils.aoa_to_sheet(aoaP); wsP['!cols']=[{wch:6},{wch:60},{wch:9},{wch:9},{wch:13},{wch:13}];
+  XLSX.utils.book_append_sheet(wb, wsP, 'Plats');
+  var aoaPP = [['Employé','Groupe','Tickets','Avec plat connu','% Menu 1','Plat n°1','×','Plat n°2','×','Plat n°3','×']];
+  pl.rows.filter(function(r){return r.tickets>0;}).forEach(function(r){
+    var t = topDishesOf(r.counts, pl.dishes, 3);
+    var line = [r.nom, r.groupe, r.tickets, r.known, Math.round(100*r.m1/r.tickets)/100];
+    for(var i=0;i<3;i++){ line.push(t[i]?t[i].nom:'', t[i]?t[i].n:''); }
+    aoaPP.push(line);
+  });
+  var wsPP = XLSX.utils.aoa_to_sheet(aoaPP); wsPP['!cols']=[{wch:28},{wch:18},{wch:9},{wch:14},{wch:10},{wch:40},{wch:4},{wch:40},{wch:4},{wch:40},{wch:4}];
+  XLSX.utils.book_append_sheet(wb, wsPP, 'Plats par personne');
 
   var arr = XLSX.write(wb, {type:'array', bookType:'xlsx'});
   var blob = new Blob([arr], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -1346,6 +1566,12 @@ async function exportPDF(){
   }
   doc.setFont('helvetica','bold'); doc.setFontSize(12);
   doc.text('Coût global de la période : '+fmtCFA(cost.total+supplTotal), 40, y+6);
+  var pl = computePlats(sel.weekIds, sel.groupFilter);
+  if(pl.list.length){
+    doc.autoTable({ startY:y+26, head:[['Rang','Plat les plus choisis','Menu 1','Menu 2','Total','Pers.']],
+      body: pl.list.slice(0,15).map(function(D,i){ return [String(i+1), D.nom, String(D.m1), String(D.m2), String(D.total), String(D.nbPersons)]; }),
+      styles:{font:'helvetica', fontSize:8, cellPadding:4}, headStyles:{fillColor:[14,110,102]}, columnStyles:{1:{cellWidth:260}} });
+  }
 
   var blob = doc.output('blob');
   if(!downloadsCap){ try{ downloadsCap = await claude.use('downloads'); }catch(e){} }
@@ -1419,8 +1645,8 @@ function platsSelection(){
   var empId = (ui.platsEmp && empIds.indexOf(ui.platsEmp)!==-1) ? ui.platsEmp : '';
   return {per:per, groupFilter:groupFilter, empIds:empIds, empId:empId, res:computePlats(per.weekIds, groupFilter, empId)};
 }
-function renderPlats(){
-  var html = '<div class="view-header"><div><h1>Plats</h1><p class="view-sub">Les plats les plus choisis, par personne et dans le temps</p></div></div>';
+function renderPlats(embedded){
+  var html = embedded ? '' : '<div class="view-header"><div><h1>Plats</h1><p class="view-sub">Les plats les plus choisis, par personne et dans le temps</p></div></div>';
   if(!getSortedWeeks().length) return html+'<div class="empty-state">Aucune donnée disponible pour l\'instant.</div>';
   var sel = platsSelection(), per = sel.per, res = sel.res, empId = sel.empId;
 
@@ -1611,6 +1837,7 @@ function route(){
   var hash = (location.hash||'#dashboard').slice(1);
   var valid = ['dashboard','saisie','menus','plats','employes','supplements','tarifs','rapports'];
   var view = valid.indexOf(hash)!==-1 ? hash : 'dashboard';
+  if(view==='plats'){ ui.rapportsSection = 'plats'; view = 'rapports'; }
   highlightTab(view);
   var el = document.getElementById('view-content');
   if(readOnly){
@@ -1666,6 +1893,14 @@ document.addEventListener('click', function(e){
     var rmEmail = t.dataset.email;
     if(window.CANTINE_EMAIL && rmEmail===window.CANTINE_EMAIL){ toast('Vous ne pouvez pas retirer votre propre accès.', 'bad'); }
     else if(!readOnly){ db.doc('utilisateurs/'+rmEmail).delete().then(function(){ toast('Accès retiré.'); }, function(err){ toast(dbErrMsg(err), 'bad'); }); }
+  } else if(action==='rapports-section'){
+    ui.rapportsSection = t.dataset.section || 'conso'; scheduleRender();
+  } else if(action==='export-recap-excel'){
+    exportRecapExcel(false);
+  } else if(action==='export-recap-excel-all'){
+    exportRecapExcel(true);
+  } else if(action==='export-recap-pdf'){
+    exportRecapPDF();
   } else if(action==='export-plats-excel'){
     exportPlatsExcel();
   } else if(action==='export-plats-pdf'){
@@ -1704,6 +1939,7 @@ document.addEventListener('change', function(e){
     else if(!readOnly){ db.doc('utilisateurs/'+t.dataset.email).set({role:t.value}).then(function(){ toast('Rôle mis à jour.'); }, function(err){ toast(dbErrMsg(err), 'bad'); }); }
   }
   else if(action==='menus-week'){ ui.menusWeek = t.value; scheduleRender(); }
+  else if(action==='recap-week'){ ui.recapWeek = t.value; scheduleRender(); }
   else if(action==='plats-period'){ ui.platsPeriod = t.value; scheduleRender(); }
   else if(action==='plats-group'){ ui.platsGroup = t.value; scheduleRender(); }
   else if(action==='plats-emp-select'){ ui.platsEmp = t.value; scheduleRender(); }
