@@ -1579,7 +1579,7 @@ function renderTarifsView(){
   if(window.CANTINE_ROLE==='admin'){
     var emails = Object.keys(state.utilisateurs).sort();
     html += '<div class="card" style="margin-top:18px"><h3 class="section-title">Utilisateurs autorisés</h3>'+
-      '<p class="note" style="margin-bottom:10px">Ajoutez l\'adresse e-mail de chaque collègue et son rôle. Il ouvre ensuite le lien de l\'application et choisit « Première connexion » pour créer son mot de passe. Rôles : <strong>Administrateur</strong> (tout, dont les tarifs et les utilisateurs), <strong>Saisie</strong> (commandes, menus, suppléments, employés), <strong>Lecture</strong> (consultation et exports).</p>'+
+      '<p class="note" style="margin-bottom:10px">Ajoutez l\'adresse e-mail de chaque collègue et son rôle. Aucun e-mail n\'est envoyé automatiquement : cliquez sur « ✉ Inviter » pour lui envoyer le lien et la marche à suivre. Il choisit ensuite « Première connexion » pour créer son mot de passe. Rôles : <strong>Administrateur</strong> (tout, dont les tarifs et les utilisateurs), <strong>Saisie</strong> (commandes, menus, suppléments, employés), <strong>Lecture</strong> (consultation et exports).</p>'+
       '<form class="form-row" data-action="add-user"><div class="field"><label>E-mail</label><input type="email" name="email" required placeholder="prenom.nom@societe.com" style="width:260px"></div>'+
       '<div class="field"><label>Rôle</label><select name="role"><option value="saisie">Saisie</option><option value="lecture">Lecture</option><option value="admin">Administrateur</option></select></div>'+
       '<button class="btn btn-accent" type="submit">+ Ajouter</button></form>'+
@@ -1588,7 +1588,7 @@ function renderTarifsView(){
         var r = state.utilisateurs[em].role;
         return '<tr><td>'+esc(em)+'</td><td><select data-action="set-role" data-email="'+esc(em)+'">'+
           [['admin','Administrateur'],['saisie','Saisie'],['lecture','Lecture']].map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===r?' selected':'')+'>'+o[1]+'</option>'; }).join('')+
-          '</select></td><td><button class="btn btn-sm btn-ghost btn-danger" data-action="remove-user" data-email="'+esc(em)+'">Retirer l\'accès</button></td></tr>';
+          '</select></td><td style="white-space:nowrap"><button class="btn btn-sm" data-action="invite-user" data-email="'+esc(em)+'">✉ Inviter</button> <button class="btn btn-sm btn-ghost btn-danger" data-action="remove-user" data-email="'+esc(em)+'">Retirer l\'accès</button></td></tr>';
       }).join('') : '<tr><td colspan="3" class="empty-state">Aucun utilisateur.</td></tr>')+
       '</tbody></table></div></div>';
   }
@@ -1596,6 +1596,39 @@ function renderTarifsView(){
 }
 
 /* ============================== sauvegarde / utilisateurs ============================== */
+/* ---- Invitation d'un nouvel utilisateur (aucun e-mail n'est envoyé automatiquement) ---- */
+function appUrl(){ return location.origin + location.pathname.replace(/index\.html$/,''); }
+function inviteMessage(email, role){
+  var L = {admin:'Administrateur', saisie:'Saisie', lecture:'Lecture seule'}[role] || role;
+  var sujet = 'Accès à l\'application Cantine OMA';
+  var corps = 'Bonjour,\n\n'+
+    'Un accès à l\'application de gestion de la cantine OMA vient de vous être ouvert (rôle : '+L+').\n\n'+
+    '1. Ouvrez ce lien : '+appUrl()+'\n'+
+    '2. Cliquez sur « Première connexion (créer mon mot de passe) ».\n'+
+    '3. Saisissez votre adresse e-mail ('+email+') et choisissez un mot de passe (6 caractères minimum).\n'+
+    '4. Vous recevrez un e-mail de vérification : cliquez sur le lien qu\'il contient (pensez aux courriers indésirables), puis revenez sur l\'application et cliquez sur « J\'ai vérifié mon e-mail ».\n\n'+
+    'Sur téléphone, vous pouvez ajouter l\'application à l\'écran d\'accueil depuis le menu du navigateur.\n'+
+    'En cas d\'oubli du mot de passe, utilisez « Mot de passe oublié » sur l\'écran de connexion.\n\n'+
+    'Cordialement,';
+  return {sujet:sujet, corps:corps};
+}
+function mailtoInvite(email, role){
+  var m = inviteMessage(email, role);
+  return 'mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(m.sujet)+'&body='+encodeURIComponent(m.corps);
+}
+async function showInvite(email, role){
+  var m = inviteMessage(email, role);
+  var ch = await askDialog('Inviter '+email,
+    '<p class="note">L\'application n\'envoie pas d\'e-mail automatiquement. Envoyez ce message à votre collègue :</p>'+
+    '<textarea readonly style="width:100%;min-height:230px;font-size:12.5px">'+esc('Objet : '+m.sujet+'\n\n'+m.corps)+'</textarea>',
+    [{id:'cancel',label:'Fermer'},{id:'copy',label:'Copier le message'},{id:'mail',label:'Ouvrir dans ma messagerie',accent:true}]);
+  if(ch==='mail') location.href = mailtoInvite(email, role);
+  else if(ch==='copy'){
+    try{ await navigator.clipboard.writeText('Objet : '+m.sujet+'\n\n'+m.corps); toast('Message copié : collez-le dans votre e-mail, Teams ou WhatsApp.'); }
+    catch(e){ toast('Copie impossible : sélectionnez le texte et copiez-le.', 'bad'); }
+  }
+}
+
 async function exportBackup(){
   var cols = {};
   ['employees','weeks','orders','supplements','menus'].forEach(function(c){ cols[c] = state[c]; });
@@ -1664,7 +1697,7 @@ async function importBackup(file){
 async function addUser(email, role){
   email = (email||'').trim().toLowerCase();
   if(!email) return;
-  try{ await db.doc('utilisateurs/'+email).set({role:role}); toast('Accès accordé à '+email+'.'); }
+  try{ await db.doc('utilisateurs/'+email).set({role:role}); toast('Accès accordé à '+email+'.'); showInvite(email, role); }
   catch(err){ toast(dbErrMsg(err), 'bad'); }
 }
 
@@ -3165,6 +3198,8 @@ document.addEventListener('click', function(e){
     exportPDF();
   } else if(action==='export-backup'){
     exportBackup();
+  } else if(action==='invite-user'){
+    showInvite(t.dataset.email, (state.utilisateurs[t.dataset.email]||{}).role);
   } else if(action==='remove-user'){
     var rmEmail = t.dataset.email;
     if(window.CANTINE_EMAIL && rmEmail===window.CANTINE_EMAIL){ toast('Vous ne pouvez pas retirer votre propre accès.', 'bad'); }
