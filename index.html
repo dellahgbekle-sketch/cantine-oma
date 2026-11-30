@@ -2283,7 +2283,7 @@ function recapData(weekId){
   DAYS.forEach(function(d){ by[d].supplQ = 0; by[d].supplM = 0; });
   supplementsInWeeks([weekId]).forEach(function(s){
     var dk = normWord(s.day); if(!by[dk]) return;
-    var q = s.quantite||1, m = supplementMontant(s), art = supplArticle(s);
+    var q = s.quantite||1, m = supplementMontant(s), cat0 = s.categorie ? supplementCategoryById(s.categorie, s) : null, art = cat0 ? cat0.nom : supplArticle(s);
     var txt = supplPerson(s)+(art?' ('+art+')':'')+(q>1?' × '+q:'')+' · '+(s.categorie ? plainCFA(m) : 'non classé');
     by[dk].suppl.push(txt); by[dk].supplQ += q; by[dk].supplM += m;
   });
