@@ -1498,14 +1498,14 @@ function renderSupplementsView(){
       '<div class="field"><label>Semaine</label><select name="week" data-action="suppl-form-week">'+weeks.slice().reverse().map(function(w){return '<option value="'+w.id+'"'+(w.id===fWeek?' selected':'')+'>'+esc(w.label)+' · '+fmtDateShort(w.debut)+'</option>';}).join('')+'</select></div>'+
       '<div class="field"><label>Jour</label><select name="day" data-action="suppl-form-day">'+DAYS.map(function(d){var l=DAY_LABELS[d]; return '<option value="'+l+'"'+(l===fDay?' selected':'')+'>'+l+'</option>';}).join('')+'</select></div>'+
       '<div class="field"><label>Personne</label><input type="text" name="personne" list="suppl-emp-list" placeholder="Tapez un nom…" required autocomplete="off" style="min-width:220px"></div>'+
-      '<div class="field"><label>Supplément</label><input type="text" name="article" list="suppl-art-list" placeholder="Ex. Dessert, Jus, Poulet…" required autocomplete="off" data-action="suppl-article" style="min-width:180px"></div>'+
+      '<div class="field"><label>Supplément</label><input type="text" name="article" list="suppl-art-list" placeholder="Choisir dans la liste : Riz, Yaourt…" required autocomplete="off" data-action="suppl-article" style="min-width:180px"></div>'+
       '<div class="field"><label>Catégorie (prix)</label><select name="categorie" style="max-width:220px"><option value="">Non classé</option>'+cats.map(function(c){return '<option value="'+esc(catKey(c))+'">'+esc(catLabel(c))+' · '+fmtCFA(c.prix)+'</option>';}).join('')+'</select></div>'+
       '<div class="field"><label>Qté</label><input type="number" name="quantite" value="1" min="1" style="width:64px"></div>'+
       '<button class="btn btn-accent" type="submit" style="align-self:flex-end">+ Ajouter</button>'+
     '</div>'+
-    '<p class="note" style="margin-top:8px">La catégorie se remplit seule d\'après les saisies précédentes du même supplément. La semaine et le jour restent sélectionnés pour enchaîner les saisies.</p>'+
+    '<p class="note" style="margin-top:8px">Choisissez le supplément dans la liste : ce sont les lignes de vos Tarifs, la catégorie et le prix se remplissent seuls. Un supplément absent de la liste s\'ajoute d\'abord dans Tarifs. La semaine et le jour restent sélectionnés pour enchaîner les saisies.</p>'+
     '<datalist id="suppl-emp-list">'+actifs.map(function(id){ return '<option value="'+esc(state.employees[id].nom)+'"></option>'; }).join('')+'</datalist>'+
-    '<datalist id="suppl-art-list">'+knownArticles().map(function(a){ return '<option value="'+esc(a)+'"></option>'; }).join('')+'</datalist>'+
+    '<datalist id="suppl-art-list">'+supplCats().slice().sort(function(a,b){ return (a.id+' '+a.nom).localeCompare(b.id+' '+b.nom,'fr'); }).map(function(c){ return '<option value="'+esc(c.nom)+'" label="'+esc((normWord(c.id)===normWord(c.nom)?'':c.id+' · ')+fmtCFA(c.prix))+'"></option>'; }).join('')+'</datalist>'+
   '</form></div>';
   var nLink = supplLinkable().length;
   if(nLink && !readOnly) html += '<div class="banner" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+nLink+' ancien(s) supplément(s) peuvent être reliés automatiquement à une personne du personnel (le texte d\'origine est conservé).'+
@@ -2088,7 +2088,7 @@ function renderGuide(){
     ['Saisir les commandes', 'Dans <a href="#saisie">Saisie</a>, cliquez M1, M2 ou – pour chaque personne et chaque jour (1 ticket par personne et par jour). Le samedi et le dimanche, seules les personnes ajoutées à la permanence peuvent commander. Le bouton <strong>＋ Commande</strong> en bas à droite permet une saisie rapide depuis n\'importe quel écran.'],
     ['Annuler une erreur', 'Après chaque modification, un bandeau « Annuler » apparaît en bas à gauche pendant 8 secondes : il rétablit la situation précédente.'],
     ['Personnel', 'Dans <a href="#employes">Personnel</a> : ajout un par un ou en lot (coller une liste depuis Excel), dates d\'entrée et de sortie, statut Actif/Inactif. Une personne n\'est jamais supprimée : désactivée, elle disparaît de la saisie des semaines suivantes mais reste dans l\'historique.'],
-    ['Suppléments', 'Dans <a href="#supplements">Suppléments</a>, choisissez la personne et le supplément : la catégorie (et donc le prix) se remplit d\'après les saisies précédentes. Les lignes « Non classé » ne sont pas comptées dans les coûts.'],
+    ['Suppléments', 'Dans <a href="#supplements">Suppléments</a> : 1) la semaine et le jour (déjà sur aujourd\'hui) ; 2) la personne, en tapant quelques lettres ; 3) le supplément, choisi dans la liste, qui reprend les lignes de Tarifs (Riz, Yaourt au chocolat, Supplément Poulet…) : la catégorie et le prix se remplissent seuls ; 4) la quantité ; 5) « + Ajouter ». Un supplément absent de la liste s\'ajoute d\'abord dans Tarifs › Catégories de suppléments. Une ligne « Non classé » vaut 0 F dans les coûts.'],
     ['Menus et orthographe des plats', '<a href="#menus">Menus › Harmonisation des plats</a> regroupe les écritures d\'un même plat. Les règles d\'orthographe (ex. Adémè = Adémèdessi, Epokumé ≠ Akumé) servent à compter ensemble les plats dans les rapports.'],
     ['Période des rapports', 'La période choisie en haut des <a href="#rapports">Rapports</a> (cycle de 4 semaines, une semaine, toutes, ou dates libres) s\'applique aussi aux Plats et aux Suppléments. Le cycle de 4 semaines reste la référence de facturation.'],
     ['Rapports et exports', 'Consolidation (tickets, parts employés et entreprise, totaux par entité), Récap hebdomadaire (format Excel du traiteur), Plats les plus choisis, Facture traiteur. Chaque partie s\'exporte en Excel ou PDF.'],
@@ -3345,7 +3345,7 @@ document.addEventListener('change', function(e){
   else if(action==='plats-emp-select'){ ui.platsEmp = t.value; scheduleRender(); }
 });
 document.addEventListener('input', function(e){
-  if(e.target.matches('[data-action="suppl-article"]')){ var cid = supplCategoryFor(e.target.value); var cs = e.target.form && e.target.form.categorie; if(cid && cs) cs.value = cid; }
+  if(e.target.matches('[data-action="suppl-article"]')){ var k0 = normWord(e.target.value), ex = supplCats().filter(function(c){ return normWord(c.nom)===k0; })[0]; var cs = e.target.form && e.target.form.categorie; if(cs){ if(ex) cs.value = catKey(ex); else { var cid = supplCategoryFor(e.target.value); cs.value = cid || ''; } } }
   if(e.target.matches('[data-action="saisie-search"]')){ ui.saisieSearch = e.target.value; }
   if(e.target.matches('[data-action="employes-search"]')){ ui.employesSearch = e.target.value; }
 });
