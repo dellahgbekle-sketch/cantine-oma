@@ -1623,17 +1623,25 @@ function renderTarifsView(){
 function appUrl(){ return location.origin + location.pathname.replace(/index\.html$/,''); }
 function inviteMessage(email, role){
   var L = {admin:'Administrateur', saisie:'Saisie', lecture:'Lecture seule'}[role] || role;
+  var url = appUrl();
   var sujet = 'Accès à l\'application Cantine OMA';
-  var corps = 'Bonjour,\n\n'+
-    'Un accès à l\'application de gestion de la cantine OMA vient de vous être ouvert (rôle : '+L+').\n\n'+
-    '1. Ouvrez ce lien : '+appUrl()+'\n'+
-    '2. Cliquez sur « Première connexion (créer mon mot de passe) ».\n'+
-    '3. Saisissez votre adresse e-mail ('+email+') et choisissez un mot de passe (6 caractères minimum).\n'+
-    '4. Vous recevrez un e-mail de vérification : cliquez sur le lien qu\'il contient (pensez aux courriers indésirables), puis revenez sur l\'application et cliquez sur « J\'ai vérifié mon e-mail ».\n\n'+
-    'Sur téléphone, vous pouvez ajouter l\'application à l\'écran d\'accueil depuis le menu du navigateur.\n'+
-    'En cas d\'oubli du mot de passe, utilisez « Mot de passe oublié » sur l\'écran de connexion.\n\n'+
-    'Cordialement,';
-  return {sujet:sujet, corps:corps};
+  var etapes = [
+    'Cliquez sur « Première connexion (créer mon mot de passe) ».',
+    'Saisissez votre adresse e-mail ('+email+') et choisissez un mot de passe (6 caractères minimum).',
+    'Vous recevrez un e-mail de vérification : cliquez sur le lien qu\'il contient (pensez aux courriers indésirables), puis revenez sur l\'application et cliquez sur « J\'ai vérifié mon e-mail ».'
+  ];
+  var intro = 'Un accès à l\'application de gestion de la cantine OMA vient de vous être ouvert (rôle : '+L+').';
+  var fin = ['Sur téléphone, vous pouvez ajouter l\'application à l\'écran d\'accueil depuis le menu du navigateur.', 'En cas d\'oubli du mot de passe, utilisez « Mot de passe oublié » sur l\'écran de connexion.'];
+  /* texte brut : le lien seul sur sa ligne, entre < >, pour que les messageries le rendent cliquable */
+  var corps = 'Bonjour,\n\n'+intro+'\n\n'+
+    '1. Ouvrez l\'application :\n<'+url+'>\n\n'+
+    etapes.map(function(t, i){ return (i+2)+'. '+t; }).join('\n')+'\n\n'+fin.join('\n')+'\n\nCordialement,';
+  /* version mise en forme : lien cliquable */
+  var html = '<p>Bonjour,</p><p>'+esc(intro)+'</p>'+
+    '<p>1. Ouvrez l\'application :</p><p><a href="'+esc(url)+'" style="display:inline-block;padding:10px 18px;background:#0f6b5c;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir l\'application Cantine OMA</a><br><small>ou copiez ce lien : <a href="'+esc(url)+'">'+esc(url)+'</a></small></p>'+
+    '<ol start="2">'+etapes.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ol>'+
+    '<p>'+fin.map(esc).join('<br>')+'</p><p>Cordialement,</p>';
+  return {sujet:sujet, corps:corps, html:html, url:url};
 }
 function mailtoInvite(email, role){
   var m = inviteMessage(email, role);
@@ -1642,13 +1650,19 @@ function mailtoInvite(email, role){
 async function showInvite(email, role){
   var m = inviteMessage(email, role);
   var ch = await askDialog('Inviter '+email,
-    '<p class="note">L\'application n\'envoie pas d\'e-mail automatiquement. Envoyez ce message à votre collègue :</p>'+
-    '<textarea readonly style="width:100%;min-height:230px;font-size:12.5px">'+esc('Objet : '+m.sujet+'\n\n'+m.corps)+'</textarea>',
-    [{id:'cancel',label:'Fermer'},{id:'copy',label:'Copier le message'},{id:'mail',label:'Ouvrir dans ma messagerie',accent:true}]);
+    '<p class="note">L\'application n\'envoie pas d\'e-mail automatiquement. Le plus simple : <strong>Copier le message</strong>, puis le coller dans un nouvel e-mail (Outlook, Gmail) : le bouton et le lien restent cliquables.</p>'+
+    '<p style="margin:8px 0 4px"><strong>Objet :</strong> '+esc(m.sujet)+'</p>'+
+    '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 14px;max-height:300px;overflow:auto;font-size:13px;line-height:1.5">'+m.html+'</div>',
+    [{id:'cancel',label:'Fermer'},{id:'mail',label:'Ouvrir dans ma messagerie (texte simple)'},{id:'copy',label:'Copier le message',accent:true}]);
   if(ch==='mail') location.href = mailtoInvite(email, role);
   else if(ch==='copy'){
-    try{ await navigator.clipboard.writeText('Objet : '+m.sujet+'\n\n'+m.corps); toast('Message copié : collez-le dans votre e-mail, Teams ou WhatsApp.'); }
-    catch(e){ toast('Copie impossible : sélectionnez le texte et copiez-le.', 'bad'); }
+    var plain = 'Objet : '+m.sujet+'\n\n'+m.corps;
+    try{
+      if(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write){
+        await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([m.html], {type:'text/html'}), 'text/plain': new Blob([plain], {type:'text/plain'})})]);
+      } else await navigator.clipboard.writeText(plain);
+      toast('Message copié avec son lien cliquable : collez-le dans un nouvel e-mail (objet : « '+m.sujet+' »).');
+    }catch(e){ toast('Copie impossible : sélectionnez le message et copiez-le.', 'bad'); }
   }
 }
 
